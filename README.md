@@ -141,7 +141,7 @@ await SendTemplate({
 - A recipient without an entry gets the shared `variables`. An entry that names no recipient is ignored.
 - A subject set in the dynamic template wins over `subject`. To set it from code, put `{{{subject}}}` in the template's subject and pass `subject` in `variables`.
 - SendGrid sends the active version of a template. The module refuses `template.version`, and the ID of a legacy template.
-- An inline template replaces `{{variable}}` in its content, not in the subject. It does not escape HTML, so escape untrusted values first. With `recipientVariables`, the module sends the template once and the values as SendGrid substitutions: at most 550 different placeholders and 100,000 bytes per recipient.
+- An inline template replaces `{{variable}}` in its content, not in the subject. That is its only syntax: the module ignores `template.engine`. It does not escape HTML, so escape untrusted values first. With `recipientVariables`, the module sends the template once and the values as SendGrid substitutions: at most 550 different placeholders and 100,000 bytes per recipient.
 
 ## Batches
 
@@ -150,7 +150,7 @@ await SendTemplate({
 The response holds one result per email, at the index of the email in `messages`:
 
 - Emails of one request share a `messageId`. Use `metadata` to tell them apart in webhook events.
-- SendGrid refuses a request whole when one email in it is wrong. The module reads which email SendGrid named, reports that one, and sends the others again, at most three times.
+- SendGrid refuses a request whole when one email in it is wrong. The module reads which emails SendGrid named, reports those, and sends the others again. After three refusals of one request, it stops and gives the emails left the code `NOT_SENT`.
 - After five requests in a row that fail for another reason than their content, the module stops the batch. A silent API ends it after at most five timeouts, not one per email. The emails left have the code `NOT_SENT`.
 - With `continueOnError: false`, emails leave in order, and the module sends nothing after the first failure.
 

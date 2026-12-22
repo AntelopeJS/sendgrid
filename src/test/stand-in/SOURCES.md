@@ -62,4 +62,4 @@ Messages come from doc `api-reference/mail-send/errors` unless the row says othe
 
 ## Faults a test asks for
 
-A lost connection, a silent server, a 5xx and a refusal that names one problem at a time are not SendGrid behaviours the documentation describes. The tests use them to check what the module does when they happen. A 502 or a 504 is read as RFC 9110 defines them: a gateway answered for a server it lost.
+A lost connection, a silent server, a 502, a 503, a 504 and a refusal that names one problem at a time are not SendGrid behaviours the documentation describes. The tests use them to check what the module does when they happen. A 502 or a 504 is read as RFC 9110 defines them: a gateway answered for a server it lost. A 503 is read the same way: the server did not handle the request. A 500 is documented, on `api-reference/how-to-use-the-sendgrid-v3-api/errors`, as a request the server failed to process, so the module reports it as not sent.

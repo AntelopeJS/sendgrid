@@ -10,26 +10,26 @@ These numbers were taken on 2026-12-22 with Node.js 24.24.0 on 4 cores. Each is 
 
 | Client                               | Emails per second | Client CPU per email   | Connections |
 | ------------------------------------ | ----------------- | ---------------------- | ----------- |
-| The module, on `fetch`               | 255 (254 to 255)  | 0.82 ms (0.78 to 0.95) | 32          |
-| `@sendgrid/client`, on axios         | 256 (254 to 257)  | 0.83 ms (0.78 to 0.90) | 16          |
-| `node:https`, connections reused     | 259 (254 to 259)  | 0.32 ms (0.29 to 0.42) | 16          |
-| `node:https`, a connection per email | 242 (237 to 242)  | 1.56 ms (1.48 to 1.61) | 2,000       |
+| The module, on `fetch`               | 254 (252 to 256)  | 0.83 ms (0.76 to 1.01) | 31          |
+| `@sendgrid/client`, on axios         | 257 (255 to 258)  | 0.80 ms (0.76 to 0.83) | 16          |
+| `node:https`, connections reused     | 259 (258 to 260)  | 0.29 ms (0.26 to 0.31) | 16          |
+| `node:https`, a connection per email | 242 (235 to 244)  | 1.54 ms (1.51 to 1.88) | 2,000       |
 
 The wait for SendGrid limits all four: 16 requests at a time, 60 ms each, give at most 267 emails per second. So the client decides only the CPU cost.
 
 The module uses `fetch`. It costs what the official client costs and adds no dependency, where the official client brings axios and sets no timeout. `node:https` saves half a millisecond of CPU per email, under 1% of the time an email takes, and would need its own code for timeouts, body handling and connection errors.
 
-**Reused connections halve the CPU cost.** They save more on a real network, which this benchmark does not have: opening a TLS connection to `api.sendgrid.com` took about 30 ms from the same host, half the time of a request. `fetch` opens up to two connections per request in flight and closes one after 4 idle seconds. SendGrid kept an idle connection open for 50 seconds, so it does not close one that a request is about to use, which would leave the outcome of that request unknown.
+**Reused connections save CPU and time.** With `node:https`, an email costs 0.29 ms of CPU on a reused connection and 1.54 ms on a new one. A real network, which this benchmark does not have, adds the time to connect: opening a TLS connection to `api.sendgrid.com` took about 30 ms from the same host, half the time of a request. `fetch` opens up to two connections per request in flight and closes one after 4 idle seconds. Both SendGrid hosts kept an idle connection open for the 50 seconds they were watched, so `fetch` lets go of a connection long before SendGrid does. A request sent on a connection that SendGrid is closing would have an unknown outcome.
 
 ## 16 requests at a time
 
 | Concurrency | Emails per second      | Client CPU per email   | Connections |
 | ----------- | ---------------------- | ---------------------- | ----------- |
-| 1           | 16 (15 to 16)          | 3.96 ms (3.42 to 4.89) | 2           |
-| 4           | 62 (62 to 63)          | 2.10 ms (1.78 to 2.33) | 7           |
-| 16          | 247 (246 to 250)       | 1.29 ms (1.14 to 1.35) | 30          |
-| 64          | 929 (902 to 938)       | 0.76 ms (0.73 to 0.87) | 96          |
-| 256         | 1,777 (1,654 to 1,858) | 0.71 ms (0.68 to 0.77) | 491         |
+| 1           | 16 (16 to 16)          | 4.06 ms (3.29 to 4.13) | 2           |
+| 4           | 63 (62 to 63)          | 1.80 ms (1.78 to 2.20) | 7           |
+| 16          | 249 (248 to 250)       | 1.20 ms (1.17 to 1.20) | 31          |
+| 64          | 931 (922 to 946)       | 0.71 ms (0.68 to 0.76) | 104         |
+| 256         | 1,898 (1,835 to 1,994) | 0.64 ms (0.63 to 0.68) | 492         |
 
 The runs at low concurrency send fewer emails, so the start of the process weighs more in their CPU cost.
 
@@ -41,7 +41,7 @@ Throughput follows concurrency up to 64, then the CPU of the client limits it. T
 
 | Emails                | Requests | Emails per second         | Client CPU per email   |
 | --------------------- | -------- | ------------------------- | ---------------------- |
-| With one shared body  | 5        | 24,859 (21,630 to 27,971) | 0.04 ms (0.03 to 0.05) |
-| With their own bodies | 5,000    | 255 (254 to 256)          | 0.82 ms (0.74 to 0.91) |
+| With one shared body  | 5        | 28,489 (25,773 to 29,280) | 0.03 ms (0.03 to 0.04) |
+| With their own bodies | 5,000    | 256 (255 to 257)          | 0.74 ms (0.63 to 0.75) |
 
 SendGrid takes 1,000 personalizations per request, so the module packs emails that share their content.
