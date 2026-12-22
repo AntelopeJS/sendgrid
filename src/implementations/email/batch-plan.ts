@@ -3,13 +3,11 @@ import type { Attachment } from "@antelopejs/interface-email";
 import type { MailRequest, Personalization } from "./message";
 import { MAX_RECIPIENTS } from "./recipients";
 
-/** One email of a batch, and its place in the caller's array. */
 export interface BatchEntry {
   index: number;
   mail: MailRequest;
 }
 
-/** One Mail Send request: emails that differ only by their personalization. */
 export interface PlannedRequest {
   entries: BatchEntry[];
   addresses: Set<string>;
@@ -32,7 +30,6 @@ function hasRoom(request: PlannedRequest, addresses: string[]): boolean {
   );
 }
 
-/** Names the shared part of an email. Bodies and attachments count by identity, so no key ever copies them. */
 function createKeyOf(): (mail: MailRequest) => string {
   const ids = new Map<Attachment[] | string, number>();
   const idOf = (value: Attachment[] | string): number => {

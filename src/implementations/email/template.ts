@@ -30,7 +30,6 @@ const MAX_SUBSTITUTION_BYTES = 100_000;
 interface TemplatePart {
   content?: MailContent[];
   template_id?: string;
-  /** What one recipient's variables add to their personalization. */
   personalize: (variables: JsonObject) => Partial<Personalization>;
 }
 
@@ -133,7 +132,6 @@ function variablesOf(
   };
 }
 
-/** The request for one templated email, or `undefined` when the whitelist leaves nobody to send it to. */
 export function buildTemplateRequest(
   params: TemplateEmailParams,
 ): MailRequest | undefined {

@@ -23,7 +23,6 @@ export interface SendGridError {
   field: string | undefined;
 }
 
-/** SendGrid answered and sent nothing. */
 export interface RefusedOutcome {
   kind: "refused";
   status: number;

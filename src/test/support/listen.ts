@@ -8,7 +8,6 @@ function isTcpAddress(
   return typeof address === "object" && address !== null;
 }
 
-/** Starts a server on a free local port and returns its base URL. */
 export async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);

@@ -16,7 +16,6 @@ export interface Load {
   concurrency: number;
 }
 
-/** Sends the emails of a load and returns how many were accepted. */
 export type Sender = (load: Load) => Promise<number>;
 
 function emailOf(index: number, html: string) {
@@ -31,7 +30,6 @@ function ownBody(index: number): string {
   return `${BODY}<p>${index}</p>`;
 }
 
-/** The body the module sends for the same email. */
 function mailOf(index: number) {
   const { to, subject, html } = emailOf(index, ownBody(index));
   return {

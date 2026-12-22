@@ -53,7 +53,6 @@ function keepAllowed(addresses: EmailAddressObject[]): EmailAddressObject[] {
   });
 }
 
-/** The recipients the whitelist leaves, or `undefined` when it leaves no `to`, which makes the send a no-op. */
 export function resolveRecipients(
   params: Pick<EmailParams, "bcc" | "cc" | "to">,
 ): Recipients | undefined {

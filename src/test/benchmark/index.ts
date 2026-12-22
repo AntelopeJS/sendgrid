@@ -41,7 +41,6 @@ const BATCHES: Case[] = [
   "module (fetch), own bodies",
 ].map((sender) => ({ sender, emails: 5000, concurrency: 16 }));
 
-/** A key and its certificate for 127.0.0.1, in one PEM text. */
 function createCertificate(): string {
   const args = [
     "req -x509 -nodes -days 1 -subj /CN=localhost -newkey ec",

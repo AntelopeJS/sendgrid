@@ -12,7 +12,6 @@ export type LoadAttachments = (
   attachments: NonNullable<MailRequest["attachments"]>,
 ) => Promise<SendGridAttachment[]>;
 
-/** Sends one Mail Send request, or throws a `Refusal` when it cannot be built. */
 export async function deliver(
   { shared, personalizations, attachments }: MailRequest,
   load: LoadAttachments = loadAttachments,

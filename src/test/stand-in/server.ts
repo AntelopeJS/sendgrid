@@ -51,13 +51,10 @@ function substitute(
 }
 
 export class StandIn {
-  /** Every email a request was accepted for, in arrival order. */
   readonly delivered: DeliveredEmail[] = [];
-  /** Every body that reached the stand-in, refused ones included. */
   readonly requests: MailBody[] = [];
   connections = 0;
   maxInFlight = 0;
-  /** How long each answer takes. */
   latencyMs = 0;
   private inFlight = 0;
   private faults: Fault[] = [];
@@ -68,7 +65,6 @@ export class StandIn {
     readonly url: string,
   ) {}
 
-  /** Starts on a free local port, over TLS when it gets a certificate. */
   static async start(tls?: { key: string; cert: string }): Promise<StandIn> {
     const server = tls ? createTlsServer(tls) : createServer();
     const standIn = new StandIn(server, await listen(server));
@@ -81,7 +77,6 @@ export class StandIn {
     return standIn;
   }
 
-  /** Applies each fault to one of the next requests, in order. */
   failNext(...faults: Fault[]): void {
     this.faults.push(...faults);
   }

@@ -29,7 +29,6 @@ export function createErrorResponse(details: RefusalDetails): EmailResponse {
   };
 }
 
-/** The answer for an email that is not queued because the whitelist left it no recipient. */
 export function createSkippedResponse(): EmailResponse {
   return {
     success: true,
@@ -39,7 +38,6 @@ export function createSkippedResponse(): EmailResponse {
   };
 }
 
-/** The answer for an error raised before the request, so nothing was sent. */
 export function toFailureResponse(cause: unknown): EmailResponse {
   return createErrorResponse(
     cause instanceof Refusal
@@ -61,7 +59,6 @@ function toRefusedResponse({ status, errors }: RefusedOutcome): EmailResponse {
   });
 }
 
-/** What the outcome of a request means for one of the emails it carried. */
 export function toEmailResponse(
   outcome: SendOutcome,
   personalization: Personalization | undefined,

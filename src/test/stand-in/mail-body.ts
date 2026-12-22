@@ -43,7 +43,6 @@ function recordOf<T>(guard: Guard<T>): Guard<Record<string, T>> {
     isPlainObject(value) && Object.values(value).every(guard);
 }
 
-/** Accepts an object whose every field is named in `fields` and passes its guard. */
 function objectWith<T extends object>(fields: Fields<T>): Guard<T> {
   const guards = new Map<string, Guard<T[keyof T]>>(Object.entries(fields));
   return (value): value is T => {

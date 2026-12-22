@@ -31,7 +31,6 @@ export interface MailContent {
   value: string;
 }
 
-/** What a Mail Send body holds once, for all of its personalizations. */
 export interface SharedPart {
   from: EmailAddressObject;
   reply_to?: EmailAddressObject;
@@ -49,7 +48,6 @@ interface TrackingSettings {
   ganalytics?: { enable: boolean };
 }
 
-/** One copy of the email: who gets it, and what is theirs alone. */
 export interface Personalization {
   to: EmailAddressObject[];
   cc?: EmailAddressObject[];
@@ -65,7 +63,6 @@ export interface Personalization {
 export interface MailRequest {
   shared: SharedPart;
   personalizations: Personalization[];
-  /** Read when the request leaves, so a batch never holds every file at once. */
   attachments: Attachment[] | undefined;
 }
 
@@ -163,7 +160,6 @@ export function buildShared(params: SharedParams): SharedPart {
   };
 }
 
-/** Unix seconds, rounded up so the email never leaves early. */
 function toSendAt(schedule: EmailParams["schedule"]): number | undefined {
   const sendAt = schedule?.sendAt;
   if (!sendAt) {
@@ -230,7 +226,6 @@ export function buildContent(
   ];
 }
 
-/** The request for one email, or `undefined` when the whitelist leaves nobody to send it to. */
 export function buildMailRequest(params: EmailParams): MailRequest | undefined {
   const shared = { ...buildShared(params), content: buildContent(params) };
   const recipients = resolveRecipients(params);

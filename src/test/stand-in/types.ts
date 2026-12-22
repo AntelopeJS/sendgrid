@@ -47,7 +47,6 @@ export interface ApiError {
   help: null;
 }
 
-/** One email SendGrid would deliver: a personalization with the content it shares, its substitutions made. */
 export interface DeliveredEmail {
   messageId: string;
   to: string[];

@@ -100,7 +100,6 @@ async function readContent(attachment: Attachment): Promise<string> {
   }
 }
 
-/** Reads every attachment, files and URLs included, into the base64 form SendGrid takes. */
 export function loadAttachments(
   attachments: Attachment[],
 ): Promise<SendGridAttachment[]> {

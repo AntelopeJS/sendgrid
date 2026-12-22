@@ -7,7 +7,6 @@ function report(...numbers: number[]): void {
   process.send?.(numbers);
 }
 
-/** Reports the port, then, once told to stop, the emails, requests and connections the stand-in saw. */
 async function serve([pem, latencyMs]: string[]): Promise<void> {
   const standIn = await StandIn.start({ key: pem, cert: pem });
   standIn.latencyMs = Number(latencyMs);
@@ -22,7 +21,6 @@ async function serve([pem, latencyMs]: string[]): Promise<void> {
   process.disconnect();
 }
 
-/** Reports the emails accepted, then the wall-clock and CPU milliseconds they took. */
 async function send([name, url, emails, concurrency]: string[]): Promise<void> {
   const sender = SENDERS.get(name);
   if (!sender) {

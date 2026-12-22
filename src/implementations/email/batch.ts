@@ -20,11 +20,9 @@ import {
   toFailureResponse,
 } from "./responses";
 
-/** Requests in a row that fail for a reason other than their own emails before the batch gives up on SendGrid. */
 const MAX_CONSECUTIVE_OUTAGES = 5;
 
-/** Times a request leaves without the emails SendGrid named, before the rest is reported unsent. */
-const MAX_ROUNDS = 3;
+const MAX_REFUSALS_PER_REQUEST = 3;
 
 const ABOUT_THE_EMAIL = new Set([
   "ATTACHMENT_UNREADABLE",
@@ -36,7 +34,6 @@ const STOPPED = "an earlier email failed and continueOnError is false";
 
 const PERSONALIZATION_FIELD = /^personalizations\.(\d+)/;
 
-/** Loads the attachments of `defaults` once, and those of a single email when it leaves. */
 function createLoader(shared: Attachment[] | undefined): LoadAttachments {
   let loaded: Promise<SendGridAttachment[]> | undefined;
   return (attachments) =>
@@ -129,14 +126,14 @@ class BatchRun {
 
   private async send(
     entries: BatchEntry[],
-    roundsLeft = MAX_ROUNDS,
+    refusalsLeft = MAX_REFUSALS_PER_REQUEST,
   ): Promise<void> {
     try {
       const outcome = await deliver(joinEntries(entries), this.load);
       if (outcome.kind === "refused" && entries.length > 1) {
         const named = errorsByPosition(outcome.errors, entries.length);
         if (named.size > 0) {
-          await this.sendWithout(named, outcome, entries, roundsLeft);
+          await this.sendWithout(named, outcome, entries, refusalsLeft);
           return;
         }
       }
@@ -153,7 +150,7 @@ class BatchRun {
     named: Map<number, SendGridError[]>,
     outcome: RefusedOutcome,
     entries: BatchEntry[],
-    roundsLeft: number,
+    refusalsLeft: number,
   ): Promise<void> {
     const end = this.stopsOnError ? Math.min(...named.keys()) : entries.length;
     for (const [position, errors] of named) {
@@ -169,8 +166,8 @@ class BatchRun {
     if (rest.length === 0) {
       return;
     }
-    if (roundsLeft > 1) {
-      await this.send(rest, roundsLeft - 1);
+    if (refusalsLeft > 1) {
+      await this.send(rest, refusalsLeft - 1);
       return;
     }
     for (const { index } of rest) {
@@ -224,7 +221,6 @@ class BatchRun {
   }
 }
 
-/** Sends every email of a batch and answers for each one, sent or not, at its own index. */
 export function sendBatch(
   params: BatchEmailParams,
 ): Promise<BatchEmailResponse> {
