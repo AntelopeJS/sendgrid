@@ -1,0 +1,342 @@
+import assert from "node:assert/strict";
+
+import {
+  type EmailParams,
+  Send,
+  SendTemplate,
+  type TemplateEmailParams,
+} from "@antelopejs/interface-email";
+
+import {
+  SENDER,
+  describeOnStandIn,
+  standInOf,
+  useSendGrid,
+} from "./support/target";
+import { TEMPLATE_ID } from "./stand-in/validation";
+
+const EMAIL = { to: "ann@example.com", subject: "Hello", text: "Hello" };
+
+const PEOPLE: Pick<
+  TemplateEmailParams,
+  "recipientVariables" | "to" | "variables"
+> = {
+  to: ["ann@example.com", "bob@example.com"],
+  variables: { name: "friend", week: 12 },
+  recipientVariables: { "ann@example.com": { name: "Ann {{week}} $&" } },
+};
+
+describeOnStandIn("Send, as SendGrid receives it", () => {
+  const session = useSendGrid();
+
+  it("carries every field to the email it names", async () => {
+    const sendAt = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_500);
+    const result = await Send({
+      ...EMAIL,
+      html: "<p>Hello</p>",
+      from: { email: "shop@example.com", name: "Shop" },
+      cc: "cc@example.com",
+      bcc: "bcc@example.com",
+      replyTo: ["one@example.com", "two@example.com"],
+      messageId: "own@example.com",
+      inReplyTo: "<earlier@example.com>",
+      references: ["<first@example.com>", "earlier@example.com"],
+      priority: "high",
+      tracking: { opens: true, clicks: false },
+      tags: ["receipt"],
+      metadata: { orderId: "42" },
+      schedule: { sendAt },
+      providerOptions: { sendgridIpPoolName: "receipts", brevoOption: 1 },
+    });
+
+    assert.deepEqual(standInOf(session).delivered, [
+      {
+        messageId: result.messageId,
+        to: ["ann@example.com"],
+        cc: ["cc@example.com"],
+        bcc: ["bcc@example.com"],
+        from: { email: "shop@example.com", name: "Shop" },
+        replyTo: ["one@example.com", "two@example.com"],
+        subject: "Hello",
+        text: "Hello",
+        html: "<p>Hello</p>",
+        headers: {
+          "Message-ID": "<own@example.com>",
+          "In-Reply-To": "<earlier@example.com>",
+          References: "<first@example.com> <earlier@example.com>",
+          "X-Priority": "1 (Highest)",
+          Importance: "High",
+        },
+        customArgs: { orderId: "42" },
+        categories: ["receipt"],
+        sendAt: Math.ceil(sendAt.getTime() / 1000),
+        tracking: {
+          open_tracking: { enable: true },
+          click_tracking: { enable: false },
+        },
+        ipPool: "receipts",
+        attachments: [],
+        templateId: undefined,
+        templateData: undefined,
+      },
+    ]);
+    assert.equal(result.status, "scheduled");
+  });
+
+  it("queues at once, from the default sender, an email that asks for nothing else", async () => {
+    const result = await Send(EMAIL);
+
+    const [email] = standInOf(session).delivered;
+    assert.equal(result.status, "queued");
+    assert.equal(email.from.email, SENDER);
+    assert.equal(email.tracking, undefined);
+    assert.deepEqual(email.headers, {});
+  });
+
+  it("turns off every tracker when tracking is disabled, whatever else it asks", async () => {
+    await Send({ ...EMAIL, tracking: { disabled: true, opens: true } });
+
+    assert.deepEqual(standInOf(session).delivered[0].tracking, {
+      click_tracking: { enable: false },
+      open_tracking: { enable: false },
+      ganalytics: { enable: false },
+    });
+  });
+
+  it("reads a sendAt with a UTC offset as that instant", async () => {
+    await Send({ ...EMAIL, schedule: { sendAt: "2026-01-02T03:04:05+02:00" } });
+
+    assert.equal(
+      standInOf(session).delivered[0].sendAt,
+      Date.UTC(2026, 0, 2, 1, 4, 5) / 1000,
+    );
+  });
+});
+
+describeOnStandIn("Send, when SendGrid must not receive the email", () => {
+  const session = useSendGrid();
+
+  const refused: [string, Partial<EmailParams>, string, string][] = [
+    [
+      "a tracking domain",
+      { tracking: { trackingDomain: "t.example.com" } },
+      "UNSUPPORTED_OPTION",
+      "tracking.trackingDomain",
+    ],
+    [
+      "a misspelt SendGrid option",
+      { providerOptions: { sendgridIpPool: "receipts" } },
+      "UNSUPPORTED_OPTION",
+      "providerOptions.sendgridIpPool",
+    ],
+    [
+      "a sendAt that names no instant",
+      { schedule: { sendAt: "2027-01-02T03:04:05", timezone: "Europe/Paris" } },
+      "INVALID_SCHEDULE",
+      "schedule.sendAt",
+    ],
+    [
+      "more recipients than a request may carry",
+      { cc: Array.from({ length: 1000 }, (_, i) => `cc${i}@example.com`) },
+      "TOO_MANY_RECIPIENTS",
+      "to",
+    ],
+    ["no recipient", { to: [] }, "MISSING_RECIPIENT", "to"],
+    [
+      "an attachment that cannot be read",
+      { attachments: [{ filename: "a.txt", path: "/nowhere/a.txt" }] },
+      "ATTACHMENT_UNREADABLE",
+      "attachments",
+    ],
+  ];
+  for (const [what, params, code, field] of refused) {
+    it(`refuses ${what} without calling SendGrid`, async () => {
+      const result = await Send({ ...EMAIL, ...params });
+
+      assert.deepEqual(
+        [result.success, result.status, result.error?.code],
+        [false, "failed", code],
+      );
+      assert.equal(result.error?.field, field);
+      assert.equal(result.error?.retryable, false);
+      assert.equal(standInOf(session).requests.length, 0);
+    });
+  }
+
+  it("refuses an email that reaches 30 MB before uploading it", async () => {
+    const result = await Send({
+      ...EMAIL,
+      attachments: [
+        { filename: "big.bin", content: Buffer.alloc(23 * 1024 * 1024) },
+      ],
+    });
+
+    assert.equal(result.error?.code, "EMAIL_TOO_LARGE");
+    assert.equal(standInOf(session).requests.length, 0);
+  });
+
+  it("refuses an email without a sender", async () => {
+    session.configure({ defaultSender: undefined });
+
+    const result = await Send(EMAIL);
+
+    assert.equal(result.error?.code, "MISSING_SENDER");
+  });
+
+  it("sends only to the recipients the whitelist allows, and nothing when it allows none", async () => {
+    session.configure({ emailWhitelist: ["@example\\.com$"] });
+
+    await Send({ ...EMAIL, to: ["ann@example.com", "eve@other.test"] });
+    const skipped = await Send({ ...EMAIL, to: "eve@other.test" });
+
+    assert.deepEqual(
+      standInOf(session).delivered.map(({ to }) => to),
+      [["ann@example.com"]],
+    );
+    assert.deepEqual([skipped.success, skipped.messageId], [true, undefined]);
+  });
+
+  it("delivers nothing in sandbox mode", async () => {
+    session.configure({ sandbox: true });
+
+    const result = await Send(EMAIL);
+
+    assert.equal(result.success, true);
+    assert.equal(standInOf(session).requests.length, 1);
+    assert.equal(standInOf(session).delivered.length, 0);
+  });
+});
+
+describeOnStandIn("SendTemplate, as SendGrid receives it", () => {
+  const session = useSendGrid();
+
+  it("gives each recipient their own copy of an inline template, in one request", async () => {
+    const result = await SendTemplate({
+      ...PEOPLE,
+      subject: "News {{name}}",
+      template: {
+        content: "Hi {{ name }}{{name}}, {{week}}, {{ missing }}",
+        type: "html",
+      },
+    });
+
+    const { delivered, requests } = standInOf(session);
+    assert.equal(result.error, undefined);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(
+      delivered.map(({ to, html, subject }) => [to, html, subject]),
+      [
+        [
+          ["ann@example.com"],
+          "Hi Ann {{week}} $&Ann {{week}} $&, 12, {{ missing }}",
+          "News {{name}}",
+        ],
+        [
+          ["bob@example.com"],
+          "Hi friendfriend, 12, {{ missing }}",
+          "News {{name}}",
+        ],
+      ],
+    );
+  });
+
+  it("renders the same text for one recipient, who may then have a cc", async () => {
+    await SendTemplate({
+      ...PEOPLE,
+      to: "ann@example.com",
+      cc: "boss@example.com",
+      subject: "News",
+      template: { content: "Hi {{ name }}, {{week}}", type: "text" },
+    });
+
+    const [email] = standInOf(session).delivered;
+    assert.equal(email.text, "Hi Ann {{week}} $&, 12");
+    assert.deepEqual(email.cc, ["boss@example.com"]);
+  });
+
+  it("shows recipients to each other when they share their variables", async () => {
+    await SendTemplate({
+      to: ["ann@example.com", "bob@example.com"],
+      template: { id: TEMPLATE_ID },
+      variables: { week: 12 },
+    });
+
+    assert.deepEqual(
+      standInOf(session).delivered.map(({ to, templateData }) => [
+        to,
+        templateData,
+      ]),
+      [[["ann@example.com", "bob@example.com"], { week: 12 }]],
+    );
+  });
+
+  it("gives a hosted template the variables of each recipient", async () => {
+    await SendTemplate({ ...PEOPLE, template: { id: TEMPLATE_ID } });
+
+    assert.deepEqual(
+      standInOf(session).delivered.map(({ to, templateId, templateData }) => [
+        to,
+        templateId,
+        templateData,
+      ]),
+      [
+        [
+          ["ann@example.com"],
+          TEMPLATE_ID,
+          { name: "Ann {{week}} $&", week: 12 },
+        ],
+        [["bob@example.com"], TEMPLATE_ID, { name: "friend", week: 12 }],
+      ],
+    );
+  });
+});
+
+describeOnStandIn(
+  "SendTemplate, when SendGrid must not receive the email",
+  () => {
+    const session = useSendGrid();
+
+    const refused: [string, Partial<TemplateEmailParams>, string, string][] = [
+      [
+        "a template version",
+        { template: { id: TEMPLATE_ID, version: "3" } },
+        "UNSUPPORTED_OPTION",
+        "template.version",
+      ],
+      [
+        "the ID of a legacy template",
+        { template: { id: "welcome" } },
+        "INVALID_TEMPLATE_ID",
+        "template.id",
+      ],
+      [
+        "a cc beside a copy per recipient",
+        { cc: "boss@example.com" },
+        "UNSUPPORTED_OPTION",
+        "cc",
+      ],
+      [
+        "more variables than a personalization may carry",
+        { variables: { name: "x".repeat(100_001) } },
+        "VARIABLES_TOO_LARGE",
+        "recipientVariables",
+      ],
+    ];
+    for (const [what, params, code, field] of refused) {
+      it(`refuses ${what} without calling SendGrid`, async () => {
+        const result = await SendTemplate({
+          ...PEOPLE,
+          subject: "News",
+          template: { content: "Hi {{name}}", type: "text" },
+          ...params,
+        });
+
+        assert.deepEqual(
+          [result.error?.code, result.error?.field],
+          [code, field],
+        );
+        assert.equal(standInOf(session).requests.length, 0);
+      });
+    }
+  },
+);
