@@ -1,0 +1,118 @@
+import { createReadStream } from "node:fs";
+
+import type { Attachment } from "@antelopejs/interface-email";
+
+import { getConfig } from "./config";
+import { Refusal } from "./refusal";
+
+/** SendGrid refuses an email of 30 MB or more, attachments included. */
+export const MAX_EMAIL_BYTES = 30 * 1024 * 1024;
+
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVER_ERROR_MIN = 500;
+
+export interface SendGridAttachment {
+  content: string;
+  filename: string;
+  type?: string;
+  disposition: "attachment" | "inline";
+  content_id?: string;
+}
+
+function unreadable(
+  { filename }: Attachment,
+  reason: string,
+  retryable: boolean,
+): Refusal {
+  return new Refusal({
+    code: "ATTACHMENT_UNREADABLE",
+    message: `Attachment "${filename}" could not be read: ${reason}`,
+    field: "attachments",
+    retryable,
+  });
+}
+
+async function readAll(
+  attachment: Attachment,
+  source: AsyncIterable<Uint8Array>,
+): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of source) {
+    size += chunk.byteLength;
+    if (size >= MAX_EMAIL_BYTES) {
+      throw new Refusal({
+        code: "EMAIL_TOO_LARGE",
+        message: `Attachment "${attachment.filename}" alone reaches SendGrid's limit of 30 MB per email`,
+        field: "attachments",
+      });
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function download(
+  attachment: Attachment,
+  url: string,
+  signal: AbortSignal,
+): Promise<Buffer> {
+  const response = await fetch(url, { signal });
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw unreadable(
+      attachment,
+      `HTTP ${response.status}`,
+      response.status === HTTP_TOO_MANY_REQUESTS ||
+        response.status >= HTTP_SERVER_ERROR_MIN,
+    );
+  }
+  return readAll(attachment, response.body);
+}
+
+async function readContent(attachment: Attachment): Promise<string> {
+  if ("content" in attachment) {
+    return "encoding" in attachment
+      ? attachment.content
+      : attachment.content.toString("base64");
+  }
+
+  const signal = AbortSignal.timeout(getConfig().timeoutMs);
+  try {
+    const bytes =
+      "path" in attachment
+        ? await readAll(
+            attachment,
+            createReadStream(attachment.path, { signal }),
+          )
+        : await download(attachment, attachment.url, signal);
+    return bytes.toString("base64");
+  } catch (error) {
+    if (error instanceof Refusal) {
+      throw error;
+    }
+    const cause = error instanceof Error ? (error.cause ?? error) : error;
+    throw unreadable(
+      attachment,
+      cause instanceof Error ? cause.message : String(cause),
+      "url" in attachment,
+    );
+  }
+}
+
+export function loadAttachments(
+  attachments: Attachment[],
+): Promise<SendGridAttachment[]> {
+  return Promise.all(
+    attachments.map(async (attachment) => ({
+      content: await readContent(attachment),
+      filename: attachment.filename,
+      type: attachment.contentType,
+      disposition:
+        (attachment.inline ?? attachment.cid !== undefined)
+          ? ("inline" as const)
+          : ("attachment" as const),
+      content_id: attachment.cid,
+    })),
+  );
+}

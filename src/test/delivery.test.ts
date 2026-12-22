@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+
+import { Send } from "@antelopejs/interface-email";
+
+import type { Fault } from "./stand-in/server";
+import { describeOnStandIn, standInOf, useSendGrid } from "./support/target";
+
+const EMAIL = { to: "ann@example.com", subject: "Hello", text: "Hello" };
+
+async function timed<T>(work: Promise<T>): Promise<[T, number]> {
+  const start = performance.now();
+  return [await work, performance.now() - start];
+}
+
+describeOnStandIn("Send, when SendGrid limits, fails or stays silent", () => {
+  const session = useSendGrid();
+
+  it("waits out a rate limit that resets within the timeout, then sends once", async () => {
+    standInOf(session).failNext({ kind: "rate-limit", resetInMs: 500 });
+
+    const result = await Send(EMAIL);
+
+    assert.equal(result.success, true);
+    assert.equal(standInOf(session).requests.length, 2);
+    assert.equal(standInOf(session).delivered.length, 1);
+  });
+
+  it("answers at once, as retryable, when the rate limit outlasts the timeout", async () => {
+    standInOf(session).failAlways({ kind: "rate-limit", resetInMs: 60_000 });
+
+    const [result, elapsed] = await timed(Send(EMAIL));
+
+    assert.deepEqual(result.error, {
+      code: "RATE_LIMITED",
+      message: "too many requests",
+      field: undefined,
+      retryable: true,
+    });
+    assert.ok(elapsed < 1000, `took ${elapsed} ms`);
+    assert.equal(standInOf(session).requests.length, 1);
+  });
+
+  it("stops retrying a rate limit that never clears when the timeout ends", async () => {
+    session.configure({ timeoutMs: 1500 });
+    standInOf(session).failAlways({ kind: "rate-limit", resetInMs: 0 });
+
+    const [result, elapsed] = await timed(Send(EMAIL));
+
+    assert.equal(result.error?.code, "RATE_LIMITED");
+    assert.ok(elapsed < 2000, `took ${elapsed} ms`);
+  });
+
+  it("reports an answer lost on a reused connection as unknown and never sends the email twice", async () => {
+    await Send({ ...EMAIL, subject: "Warms the connection" });
+    standInOf(session).failNext({ kind: "accept-then-drop" });
+
+    const result = await Send(EMAIL);
+
+    assert.deepEqual(
+      [result.success, result.status, result.error?.code],
+      [false, "unknown", "OUTCOME_UNKNOWN"],
+    );
+    assert.equal(result.error?.retryable, false);
+    assert.deepEqual(
+      standInOf(session).delivered.map(({ subject }) => subject),
+      ["Warms the connection", "Hello"],
+    );
+  });
+
+  it("gives up on a silent API at the timeout, with an unknown outcome", async () => {
+    session.configure({ timeoutMs: 300 });
+    standInOf(session).failAlways({ kind: "hang" });
+
+    const [result, elapsed] = await timed(Send(EMAIL));
+
+    assert.equal(result.error?.code, "OUTCOME_UNKNOWN");
+    assert.ok(elapsed < 1000, `took ${elapsed} ms`);
+    assert.equal(standInOf(session).requests.length, 1);
+  });
+
+  const statuses: [Fault & { kind: "status" }, string, boolean][] = [
+    [{ kind: "status", status: 500 }, "API_ERROR", true],
+    [{ kind: "status", status: 503 }, "API_ERROR", true],
+    [{ kind: "status", status: 502 }, "OUTCOME_UNKNOWN", false],
+    [{ kind: "status", status: 504 }, "OUTCOME_UNKNOWN", false],
+    [{ kind: "status", status: 451 }, "API_ERROR", false],
+  ];
+  for (const [fault, code, retryable] of statuses) {
+    it(`reads HTTP ${fault.status} as ${code}, retryable: ${retryable}, and does not retry it`, async () => {
+      standInOf(session).failAlways(fault);
+
+      const result = await Send(EMAIL);
+
+      assert.deepEqual(
+        [result.error?.code, result.error?.retryable],
+        [code, retryable],
+      );
+      assert.equal(standInOf(session).requests.length, 1);
+    });
+  }
+
+  it("reports a host that takes no connection as retryable, since nothing left", async () => {
+    await standInOf(session).stop();
+
+    const result = await Send(EMAIL);
+
+    assert.deepEqual(
+      [result.status, result.error?.code, result.error?.retryable],
+      ["failed", "UNREACHABLE", true],
+    );
+  });
+
+  it("names the sender SendGrid has not verified", async () => {
+    const result = await Send({ ...EMAIL, from: "shop@unverified.test" });
+
+    assert.deepEqual(
+      [result.error?.code, result.error?.field, result.error?.retryable],
+      ["FORBIDDEN", "from", false],
+    );
+  });
+});
+
+describeOnStandIn("the connections and hosts Send uses", () => {
+  const session = useSendGrid();
+
+  it("reuses its connections from one email to the next", async () => {
+    for (let sent = 0; sent < 20; sent += 1) {
+      await Send(EMAIL);
+    }
+
+    assert.equal(standInOf(session).delivered.length, 20);
+    const { connections } = standInOf(session);
+    assert.ok(connections <= 2, `${connections} connections`);
+  });
+
+  it("calls the EU host for the eu region and the global host otherwise", async () => {
+    const urls: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (input) => {
+      urls.push(new Request(input).url);
+      return Promise.resolve(new Response(null, { status: 202 }));
+    };
+    try {
+      session.configure({ baseUrl: undefined, region: "eu" });
+      await Send(EMAIL);
+      session.configure({ baseUrl: undefined });
+      await Send(EMAIL);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+
+    assert.deepEqual(urls, [
+      "https://api.eu.sendgrid.com/v3/mail/send",
+      "https://api.sendgrid.com/v3/mail/send",
+    ]);
+  });
+});
