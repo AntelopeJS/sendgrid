@@ -99,21 +99,21 @@ const result = await Send({
 
 ## How each option reaches SendGrid
 
-| Option                                 | What SendGrid receives                                                                                                                                                  |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `to`, `cc`, `bcc`                      | One personalization. The `to` recipients see each other. At most 1,000 recipients per email.                                                                            |
-| `replyTo`                              | `reply_to`, or `reply_to_list` for several addresses.                                                                                                                   |
-| `messageId`, `inReplyTo`, `references` | The `Message-ID`, `In-Reply-To` and `References` headers.                                                                                                               |
-| `priority`                             | The `X-Priority` and `Importance` headers, which mail clients read. SendGrid does not deliver faster.                                                                   |
-| `tags`                                 | `categories`, at most 10 per email.                                                                                                                                     |
-| `metadata`                             | `custom_args`, returned in webhook events, at most 10,000 bytes. SendGrid does not treat them as personal data, so put none there.                                      |
-| `tracking.opens`, `tracking.clicks`    | `open_tracking` and `click_tracking`. An option you leave out keeps the account's setting. `disabled` turns both off, and Google Analytics tracking with them.          |
-| `tracking.trackingDomain`              | Refused. SendGrid sets the domain per account, through link branding.                                                                                                   |
-| `schedule.sendAt`                      | `send_at`, at most 72 hours ahead. SendGrid sends an email whose time has passed at once.                                                                               |
-| `schedule.timezone`                    | Nothing. A string `sendAt` must end with `Z` or a UTC offset, so it already names an instant. The module refuses any other string.                                      |
-| `attachments`                          | Base64 content. SendGrid fetches nothing, so the module reads each `path` and downloads each `url`, within `timeoutMs`. An attachment it cannot read refuses the email. |
-| `cid`, `inline`                        | `content_id` and the `inline` disposition. A `cid` makes an attachment inline unless `inline` is `false`.                                                               |
-| `providerOptions.sendgridIpPoolName`   | `ip_pool_name`. Any other key that starts with `sendgrid` is refused. Keys of other providers are ignored.                                                              |
+| Option                                 | What SendGrid receives                                                                                                                                                                                   |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `to`, `cc`, `bcc`                      | One personalization. The `to` recipients see each other. At most 1,000 recipients per email.                                                                                                             |
+| `replyTo`                              | `reply_to`, or `reply_to_list` for several addresses.                                                                                                                                                    |
+| `messageId`, `inReplyTo`, `references` | The `Message-ID`, `In-Reply-To` and `References` headers.                                                                                                                                                |
+| `priority`                             | The `X-Priority` and `Importance` headers, which mail clients read. SendGrid does not deliver faster.                                                                                                    |
+| `tags`                                 | `categories`, at most 10 per email.                                                                                                                                                                      |
+| `metadata`                             | `custom_args`, returned in webhook events, at most 10,000 bytes. SendGrid does not treat them as personal data, so put none there.                                                                       |
+| `tracking.opens`, `tracking.clicks`    | `open_tracking` and `click_tracking`. An option you leave out keeps the account's setting. `disabled` turns both off, and Google Analytics tracking with them.                                           |
+| `tracking.trackingDomain`              | Refused. SendGrid sets the domain per account, through link branding.                                                                                                                                    |
+| `schedule.sendAt`                      | `send_at`, at most 72 hours ahead. SendGrid sends an email whose time has passed at once.                                                                                                                |
+| `schedule.timezone`                    | Nothing. A string `sendAt` must end with `Z` or a UTC offset, so it already names an instant. The module refuses any other string.                                                                       |
+| `attachments`                          | Base64 content. SendGrid fetches nothing, so the module reads each `path` and downloads each `url`, within `timeoutMs` and without following a redirect. An attachment it cannot read refuses the email. |
+| `cid`, `inline`                        | `content_id` and the `inline` disposition. A `cid` makes an attachment inline unless `inline` is `false`.                                                                                                |
+| `providerOptions.sendgridIpPoolName`   | `ip_pool_name`. Any other key that starts with `sendgrid` is refused. Keys of other providers are ignored.                                                                                               |
 
 A refused email returns an error before any request to SendGrid. An email of 30 MB or more, attachments included, is refused the same way. In a batch the limit counts the whole request.
 

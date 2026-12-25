@@ -57,7 +57,7 @@ async function download(
   url: string,
   signal: AbortSignal,
 ): Promise<Buffer> {
-  const response = await fetch(url, { signal });
+  const response = await fetch(url, { redirect: "manual", signal });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     throw unreadable(

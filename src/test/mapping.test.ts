@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 
 import {
   type EmailParams,
@@ -7,6 +8,7 @@ import {
   type TemplateEmailParams,
 } from "@antelopejs/interface-email";
 
+import { close, listen } from "./support/listen";
 import {
   SENDER,
   describeOnStandIn,
@@ -115,6 +117,30 @@ describeOnStandIn("Send, as SendGrid receives it", () => {
 
 describeOnStandIn("Send, when SendGrid must not receive the email", () => {
   const session = useSendGrid();
+
+  it("refuses an attachment whose URL redirects, without following it", async () => {
+    const requested: (string | undefined)[] = [];
+    const files = createServer(({ url }, response) => {
+      requested.push(url);
+      if (url === "/moved") {
+        response.writeHead(302, { location: "/file" });
+      }
+      response.end("file");
+    });
+    const url = `${await listen(files)}/moved`;
+
+    const result = await Send({
+      ...EMAIL,
+      attachments: [{ filename: "a.txt", url }],
+    });
+    await close(files);
+
+    assert.equal(result.error?.code, "ATTACHMENT_UNREADABLE");
+    assert.match(result.error.message, /HTTP 302/);
+    assert.equal(result.error.retryable, false);
+    assert.deepEqual(requested, ["/moved"]);
+    assert.equal(standInOf(session).requests.length, 0);
+  });
 
   const refused: [string, Partial<EmailParams>, string, string][] = [
     [
