@@ -233,6 +233,73 @@ describeOnStandIn("Send, when SendGrid must not receive the email", () => {
   });
 });
 
+describeOnStandIn("Send, when an entry is not one address", () => {
+  const session = useSendGrid();
+
+  const refused: [string, Partial<EmailParams>, string][] = [
+    [
+      "two addresses in one string",
+      { to: "ann@example.com, bob@example.com" },
+      "to",
+    ],
+    [
+      "two named addresses in one string",
+      { cc: "Ann <ann@example.com>, Bob <bob@example.com>" },
+      "cc",
+    ],
+    [
+      "two addresses in the email of an object",
+      { bcc: { email: "ann@example.com>, <bob@example.com", name: "Ann" } },
+      "bcc",
+    ],
+    [
+      "two reply-to addresses in one string",
+      { replyTo: ["one@example.com;two@example.com"] },
+      "replyTo",
+    ],
+    [
+      "a line break in a sender",
+      { from: "Ann\r\nB <ann@example.com>" },
+      "from",
+    ],
+  ];
+  for (const [what, params, field] of refused) {
+    it(`refuses ${what} without calling SendGrid`, async () => {
+      const result = await Send({ ...EMAIL, ...params });
+
+      assert.equal(result.error?.code, "INVALID_ADDRESS");
+      assert.equal(result.error.field, field);
+      assert.equal(result.error.retryable, false);
+      assert.equal(standInOf(session).requests.length, 0);
+    });
+  }
+
+  it("tests the whitelist on the one address of an entry, not on its name", async () => {
+    session.configure({ emailWhitelist: ["@example\\.com"] });
+
+    const packed = await Send({
+      ...EMAIL,
+      to: "eve@other.test, ann@example.com",
+    });
+    const misnamed = await Send({
+      ...EMAIL,
+      to: "ann@example.com <eve@other.test>",
+    });
+
+    assert.equal(packed.error?.code, "INVALID_ADDRESS");
+    assert.deepEqual([misnamed.success, misnamed.messageId], [true, undefined]);
+    assert.equal(standInOf(session).requests.length, 0);
+  });
+
+  it("leaves an address given with its name in one string to SendGrid", async () => {
+    session.configure({ emailWhitelist: ["^ann@example\\.com$"] });
+
+    await Send({ ...EMAIL, to: "Ann <ann@example.com>" });
+
+    assert.equal(standInOf(session).requests.length, 1);
+  });
+});
+
 describeOnStandIn("SendTemplate, as SendGrid receives it", () => {
   const session = useSendGrid();
 

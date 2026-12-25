@@ -107,7 +107,7 @@ describe("what a SendGrid account and the stand-in both answer to a batch or a t
       defaults: { subject: "News", text: "Same body" },
       messages: [
         { to: "a@example.com", subject: "A", batchId: "a" },
-        { to: "not an address", subject: "B", batchId: "b" },
+        { to: "not-an-address", subject: "B", batchId: "b" },
         { to: "c@example.com", subject: "C", batchId: "c" },
         {
           to: "d@example.com",
@@ -129,7 +129,7 @@ describe("what a SendGrid account and the stand-in both answer to a batch or a t
       ]),
       [
         [0, "a", "a@example.com", true, undefined],
-        [1, "b", "not an address", false, "INVALID_REQUEST"],
+        [1, "b", "not-an-address", false, "INVALID_REQUEST"],
         [2, "c", "c@example.com", true, undefined],
         [3, "d", "d@example.com", false, "INVALID_REQUEST"],
         [4, "e", "e@example.com", true, undefined],
