@@ -10,6 +10,7 @@ import type {
 
 import {
   type Recipients,
+  checkAddresses,
   resolveRecipients,
   resolveSender,
   toAddresses,
@@ -148,7 +149,7 @@ function readIpPool(options: JsonObject = {}): string | undefined {
 }
 
 export function buildShared(params: SharedParams): SharedPart {
-  const replyTo = toAddresses(params.replyTo);
+  const replyTo = checkAddresses(toAddresses(params.replyTo), "replyTo");
   return {
     from: resolveSender(params.from),
     ...(replyTo.length > 1
