@@ -91,8 +91,11 @@ class BatchRun {
   }
 
   async run(): Promise<BatchEmailResponse> {
-    const queue = planRequests(this.prepare(), this.stopsOnError).values();
-    const lanes = this.stopsOnError ? 1 : getConfig().concurrency;
+    const planned = planRequests(this.prepare(), this.stopsOnError);
+    const queue = planned.values();
+    const lanes = this.stopsOnError
+      ? 1
+      : Math.min(getConfig().concurrency, planned.length);
     await Promise.all(
       Array.from({ length: lanes }, async () => {
         for (const { entries } of queue) {

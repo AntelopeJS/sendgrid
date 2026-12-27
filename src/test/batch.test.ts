@@ -286,6 +286,14 @@ describeOnStandIn("SendBatch, over many requests", () => {
     assert.ok(connections <= 8, `${connections} connections`);
   });
 
+  it("takes a `concurrency` far above the number of requests", async () => {
+    session.configure({ concurrency: Number.MAX_SAFE_INTEGER });
+
+    const result = await SendBatch({ messages: readers(3, ownBody) });
+
+    assert.deepEqual(codesOf(result), ["sent", "sent", "sent"]);
+  });
+
   it("gives up on a silent API after a few timeouts, not one per email", async () => {
     session.configure({ concurrency: 4, timeoutMs: 200 });
     standInOf(session).failAlways({ kind: "hang" });
