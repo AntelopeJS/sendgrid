@@ -145,7 +145,7 @@ await SendTemplate({
 
 ## Batches
 
-`SendBatch` takes any number of emails. Those that differ only by recipients, subject, headers, metadata or schedule share one request, up to SendGrid's limit of 1,000 recipients. **Put the shared body and attachments in `defaults`**: 10,000 copies of one newsletter then take 10 requests. An email with its own body, sender, tags or attachments takes its own request, and the module keeps `concurrency` of them in flight.
+`SendBatch` takes any number of emails. Those that differ only by recipients, subject, headers, metadata or schedule share one request, up to SendGrid's limit of 1,000 recipients. **Put the shared body and attachments in `defaults`**: 10,000 copies of one newsletter then take 10 requests. An email with its own body, sender, tags or attachments takes its own request, and the module keeps `concurrency` of them in flight. An option left `undefined` on a message takes its value from `defaults`.
 
 The response holds one result per email, at the index of the email in `messages`:
 

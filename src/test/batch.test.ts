@@ -311,6 +311,25 @@ describeOnStandIn(
         ["\u{1F600} \\ud83d", "Last"],
       );
     });
+
+    it("keeps the default of an option a message leaves undefined", async () => {
+      await SendBatch({
+        defaults: {
+          from: "news@example.com",
+          tags: ["news"],
+          text: "Same body",
+        },
+        messages: readers(1, () => ({ from: undefined, tags: undefined })),
+      });
+
+      assert.deepEqual(
+        standInOf(session).delivered.map(({ from, categories }) => [
+          from.email,
+          categories,
+        ]),
+        [["news@example.com", ["news"]]],
+      );
+    });
   },
 );
 

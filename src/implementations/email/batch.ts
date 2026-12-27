@@ -1,5 +1,6 @@
 import type {
   Attachment,
+  BatchEmailMessage,
   BatchEmailParams,
   BatchEmailResponse,
   EmailError,
@@ -42,6 +43,16 @@ function createLoader(shared: Attachment[] | undefined): LoadAttachments {
     attachments === shared
       ? (loaded ??= loadAttachments(attachments))
       : loadAttachments(attachments);
+}
+
+function withDefaults(
+  message: BatchEmailMessage,
+  defaults: BatchEmailParams["defaults"],
+): BatchEmailMessage {
+  const given = Object.entries(message).filter(
+    ([, value]) => value !== undefined,
+  );
+  return { ...message, ...defaults, ...Object.fromEntries(given) };
 }
 
 /**
@@ -113,7 +124,9 @@ class BatchRun {
     const entries: BatchEntry[] = [];
     for (const [index, message] of this.params.messages.entries()) {
       try {
-        const mail = buildMailRequest({ ...this.params.defaults, ...message });
+        const mail = buildMailRequest(
+          withDefaults(message, this.params.defaults),
+        );
         if (mail) {
           entries.push({ index, mail });
         } else {
