@@ -11,6 +11,8 @@ export interface BatchEntry {
 export interface PlannedRequest {
   entries: BatchEntry[];
   addresses: Set<string>;
+  /** Counts an address again each time an email repeats it, as SendGrid does. */
+  recipients: number;
 }
 
 function addressesOf({ mail }: BatchEntry): string[] {
@@ -25,7 +27,7 @@ function addressesOf({ mail }: BatchEntry): string[] {
 
 function hasRoom(request: PlannedRequest, addresses: string[]): boolean {
   return (
-    request.addresses.size + addresses.length <= MAX_RECIPIENTS &&
+    request.recipients + addresses.length <= MAX_RECIPIENTS &&
     !addresses.some((address) => request.addresses.has(address))
   );
 }
@@ -65,11 +67,12 @@ export function planRequests(
       if (inOrder) {
         open.clear();
       }
-      request = { entries: [], addresses: new Set() };
+      request = { entries: [], addresses: new Set(), recipients: 0 };
       open.set(key, request);
       planned.push(request);
     }
     request.entries.push(entry);
+    request.recipients += addresses.length;
     for (const address of addresses) {
       request.addresses.add(address);
     }

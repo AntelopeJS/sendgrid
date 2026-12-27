@@ -286,6 +286,18 @@ describeOnStandIn("SendBatch, over many requests", () => {
     assert.ok(connections <= 8, `${connections} connections`);
   });
 
+  it("does not fail 999 emails over one that repeats its own address", async () => {
+    const result = await SendBatch({
+      defaults: { text: "Same body" },
+      messages: readers(1000, (index) =>
+        index === 0 ? { cc: "reader0@example.com" } : {},
+      ),
+    });
+
+    assert.equal(result.responses[0].error?.code, "INVALID_REQUEST");
+    assert.equal(result.successful, 999);
+  });
+
   it("takes a `concurrency` far above the number of requests", async () => {
     session.configure({ concurrency: Number.MAX_SAFE_INTEGER });
 
