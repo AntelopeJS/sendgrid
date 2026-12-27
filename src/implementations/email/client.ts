@@ -123,6 +123,7 @@ export async function postMail(
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
+    redirect: "manual" as const,
     signal: AbortSignal.timeout(timeoutMs),
   };
 

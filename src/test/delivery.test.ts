@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 
 import { Send } from "@antelopejs/interface-email";
 
+import { close, listen } from "./support/listen";
 import type { Fault } from "./stand-in/server";
 import { describeOnStandIn, standInOf, useSendGrid } from "./support/target";
 
@@ -108,6 +110,28 @@ describeOnStandIn("Send, when SendGrid limits, fails or stays silent", () => {
       [result.status, result.error?.code, result.error?.retryable],
       ["failed", "UNREACHABLE", true],
     );
+  });
+
+  it("does not take the page behind a redirect for SendGrid's answer", async () => {
+    const requested: (string | undefined)[] = [];
+    const proxy = createServer((request, response) => {
+      requested.push(request.url);
+      request.resume();
+      if (request.url === "/v3/mail/send") {
+        response.writeHead(302, { location: "/login" });
+      }
+      response.end();
+    });
+    session.configure({ baseUrl: await listen(proxy) });
+
+    const result = await Send(EMAIL);
+    await close(proxy);
+
+    assert.deepEqual(
+      [result.success, result.error?.code, result.error?.message],
+      [false, "API_ERROR", "HTTP 302"],
+    );
+    assert.deepEqual(requested, ["/v3/mail/send"]);
   });
 
   it("names the sender SendGrid has not verified", async () => {
