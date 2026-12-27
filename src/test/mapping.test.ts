@@ -174,6 +174,12 @@ describeOnStandIn("Send, when SendGrid must not receive the email", () => {
       "ATTACHMENT_UNREADABLE",
       "attachments",
     ],
+    [
+      "an attachment whose URL no retry can fix",
+      { attachments: [{ filename: "a.txt", url: "/files/a.txt" }] },
+      "ATTACHMENT_UNREADABLE",
+      "attachments",
+    ],
   ];
   for (const [what, params, code, field] of refused) {
     it(`refuses ${what} without calling SendGrid`, async () => {

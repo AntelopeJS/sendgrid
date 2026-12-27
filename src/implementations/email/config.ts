@@ -46,7 +46,7 @@ export interface ResolvedConfig {
 let current: ResolvedConfig | undefined;
 
 /** Whether `fetch` can request `url`: it takes neither another scheme nor credentials. */
-function isRequestable(url: string): boolean {
+export function isRequestable(url: string): boolean {
   if (!URL.canParse(url)) {
     return false;
   }
