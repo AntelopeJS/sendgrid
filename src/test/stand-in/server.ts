@@ -34,7 +34,7 @@ export type Fault =
   | { kind: "status"; status: number }
   | { kind: "accept-then-drop" }
   | { kind: "hang" }
-  | { kind: "refuse-first" };
+  | { kind: "refuse-first"; status: number };
 
 function addressesOf(list: { email: string }[] | undefined): string[] {
   return (list ?? []).map(({ email }) => email);
@@ -195,7 +195,7 @@ export class StandIn {
       case "refuse-first":
         this.refuse(
           response,
-          400,
+          fault.status,
           "Does not contain a valid address.",
           "personalizations.0.to.0.email",
         );

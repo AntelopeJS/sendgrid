@@ -24,6 +24,8 @@ const MAX_CONSECUTIVE_OUTAGES = 5;
 
 const MAX_REFUSALS_PER_REQUEST = 3;
 
+const HTTP_BAD_REQUEST = 400;
+
 const ABOUT_THE_EMAIL = new Set([
   "ATTACHMENT_UNREADABLE",
   "EMAIL_TOO_LARGE",
@@ -130,7 +132,11 @@ class BatchRun {
   ): Promise<void> {
     try {
       const outcome = await deliver(joinEntries(entries), this.load);
-      if (outcome.kind === "refused" && entries.length > 1) {
+      if (
+        outcome.kind === "refused" &&
+        outcome.status === HTTP_BAD_REQUEST &&
+        entries.length > 1
+      ) {
         const named = errorsByPosition(outcome.errors, entries.length);
         if (named.size > 0) {
           await this.sendWithout(named, outcome, entries, refusalsLeft);

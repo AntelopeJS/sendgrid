@@ -187,7 +187,7 @@ describeOnStandIn("SendBatch, when part of it fails", () => {
   });
 
   it("stops resending after three refusals and says which emails were not sent", async () => {
-    standInOf(session).failAlways({ kind: "refuse-first" });
+    standInOf(session).failAlways({ kind: "refuse-first", status: 400 });
 
     const result = await SendBatch({
       defaults: { text: "Same body" },
@@ -203,6 +203,18 @@ describeOnStandIn("SendBatch, when part of it fails", () => {
     ]);
     assert.equal(result.responses[4].error?.retryable, true);
     assert.equal(standInOf(session).requests.length, 3);
+  });
+
+  it("does not resend after a 500, even one that names an email", async () => {
+    standInOf(session).failAlways({ kind: "refuse-first", status: 500 });
+
+    const result = await SendBatch({
+      defaults: { text: "Same body" },
+      messages: readers(3),
+    });
+
+    assert.deepEqual(codesOf(result), Array(3).fill("API_ERROR"));
+    assert.equal(standInOf(session).requests.length, 1);
   });
 
   it("goes on after the email of a request SendGrid failed and one it never sent", async () => {
