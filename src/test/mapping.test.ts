@@ -105,6 +105,19 @@ describeOnStandIn("Send, as SendGrid receives it", () => {
     });
   });
 
+  it("wraps each Message-ID of a references string, and sends no header for an empty one", async () => {
+    await Send({
+      ...EMAIL,
+      references: "first@example.com <next@example.com>",
+    });
+    await Send({ ...EMAIL, references: "" });
+
+    assert.deepEqual(
+      standInOf(session).delivered.map(({ headers }) => headers),
+      [{ References: "<first@example.com> <next@example.com>" }, {}],
+    );
+  });
+
   it("reads a sendAt with a UTC offset as that instant", async () => {
     await Send({ ...EMAIL, schedule: { sendAt: "2026-01-02T03:04:05+02:00" } });
 

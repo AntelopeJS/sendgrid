@@ -188,7 +188,9 @@ function toMessageId(id: string): string {
 }
 
 function buildHeaders(params: EnvelopeParams) {
-  const references = [params.references ?? []].flat();
+  const references = [params.references ?? []]
+    .flat()
+    .flatMap((ids) => ids.split(/\s+/).filter(Boolean));
   return {
     ...(params.messageId && { "Message-ID": toMessageId(params.messageId) }),
     ...(params.inReplyTo && { "In-Reply-To": toMessageId(params.inReplyTo) }),
