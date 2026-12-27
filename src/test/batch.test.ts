@@ -271,6 +271,49 @@ describeOnStandIn("SendBatch, when part of it fails", () => {
   });
 });
 
+describeOnStandIn(
+  "SendBatch, when a message holds broken text or undefined",
+  () => {
+    const session = useSendGrid();
+
+    it("does not fail the others over a message that holds half of an emoji", async () => {
+      const half = "\u{1F600}".slice(0, 1);
+      const broken: Partial<BatchEmailMessage>[] = [
+        { subject: half },
+        { metadata: { note: `\\${half}` } },
+        { metadata: { [half]: "note" } },
+        { text: half },
+      ];
+
+      const result = await SendBatch({
+        defaults: { text: "Same body" },
+        messages: [
+          ...readers(1, () => ({ subject: "\u{1F600} \\ud83d" })),
+          ...broken.map((part, index) => ({
+            to: `broken${index}@example.com`,
+            subject: "Broken",
+            ...part,
+          })),
+          { to: "last@example.com", subject: "Last" },
+        ],
+      });
+
+      assert.deepEqual(codesOf(result), [
+        "sent",
+        "INVALID_MESSAGE",
+        "INVALID_MESSAGE",
+        "INVALID_MESSAGE",
+        "INVALID_REQUEST",
+        "sent",
+      ]);
+      assert.deepEqual(
+        standInOf(session).delivered.map(({ subject }) => subject),
+        ["\u{1F600} \\ud83d", "Last"],
+      );
+    });
+  },
+);
+
 describeOnStandIn("SendBatch, over many requests", () => {
   const session = useSendGrid();
 
