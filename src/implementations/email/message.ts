@@ -163,7 +163,7 @@ export function buildShared(params: SharedParams): SharedPart {
 
 function toSendAt(schedule: EmailParams["schedule"]): number | undefined {
   const sendAt = schedule?.sendAt;
-  if (!sendAt) {
+  if (sendAt === undefined) {
     return undefined;
   }
   const time =
@@ -188,7 +188,9 @@ function toMessageId(id: string): string {
 }
 
 function buildHeaders(params: EnvelopeParams) {
-  const references = [params.references ?? []].flat();
+  const references = [params.references ?? []]
+    .flat()
+    .flatMap((ids) => ids.split(/\s+/).filter(Boolean));
   return {
     ...(params.messageId && { "Message-ID": toMessageId(params.messageId) }),
     ...(params.inReplyTo && { "In-Reply-To": toMessageId(params.inReplyTo) }),

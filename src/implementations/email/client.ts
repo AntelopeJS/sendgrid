@@ -9,12 +9,19 @@ const LOST_BY_GATEWAY = new Set([502, 504]);
 
 const MIN_RATE_LIMIT_WAIT_MS = 1000;
 
+/** The system calls that run before a connection opens. */
+const CONNECTING = new Set(["connect", "getaddrinfo"]);
+
+/** The errors that end a connection before a request can use it: undici's own timeout, and a refused certificate. */
 const NEVER_CONNECTED = new Set([
-  "EAI_AGAIN",
-  "ECONNREFUSED",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-  "ENOTFOUND",
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
   "UND_ERR_CONNECT_TIMEOUT",
 ]);
 
@@ -90,13 +97,25 @@ async function readOutcome(response: Response): Promise<SendOutcome> {
     : { kind: "refused", status: response.status, errors };
 }
 
+/** Node.js groups the failures of a host's addresses in an `AggregateError`. */
+function hasNeverConnected(cause: unknown): boolean {
+  if (cause instanceof AggregateError) {
+    return cause.errors.every(hasNeverConnected);
+  }
+  return (
+    cause instanceof Error &&
+    (("syscall" in cause && CONNECTING.has(String(cause.syscall))) ||
+      ("code" in cause && NEVER_CONNECTED.has(String(cause.code))))
+  );
+}
+
 function readFailure(cause: unknown): SendOutcome {
   const error = cause instanceof Error ? (cause.cause ?? cause) : cause;
   const code =
     error instanceof Error && "code" in error ? String(error.code) : "";
   const message = error instanceof Error ? error.message : String(error);
   return {
-    kind: NEVER_CONNECTED.has(code) ? "unreachable" : "unknown",
+    kind: hasNeverConnected(error) ? "unreachable" : "unknown",
     reason: message || code,
   };
 }
@@ -123,21 +142,23 @@ export async function postMail(
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
+    redirect: "manual" as const,
     signal: AbortSignal.timeout(timeoutMs),
   };
 
   try {
-    let response = await fetch(`${baseUrl}/v3/mail/send`, request);
-    while (response.status === HTTP_TOO_MANY_REQUESTS) {
+    for (;;) {
+      const response = await fetch(`${baseUrl}/v3/mail/send`, request);
+      const outcome = await readOutcome(response);
       const wait = rateLimitWait(response);
-      if (performance.now() + wait >= deadline) {
-        break;
+      if (
+        response.status !== HTTP_TOO_MANY_REQUESTS ||
+        performance.now() + wait >= deadline
+      ) {
+        return outcome;
       }
-      await response.arrayBuffer();
       await delay(wait);
-      response = await fetch(`${baseUrl}/v3/mail/send`, request);
     }
-    return await readOutcome(response);
   } catch (error) {
     return readFailure(error);
   }

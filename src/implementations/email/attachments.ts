@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 
 import type { Attachment } from "@antelopejs/interface-email";
 
-import { getConfig } from "./config";
+import { getConfig, isRequestable } from "./config";
 import { Refusal } from "./refusal";
 
 /** SendGrid refuses an email of 30 MB or more, attachments included. */
@@ -10,6 +10,8 @@ export const MAX_EMAIL_BYTES = 30 * 1024 * 1024;
 
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR_MIN = 500;
+
+const SELF_CONTAINED_URL = /^(?:blob|data):/i;
 
 export interface SendGridAttachment {
   content: string;
@@ -57,6 +59,13 @@ async function download(
   url: string,
   signal: AbortSignal,
 ): Promise<Buffer> {
+  if (!isRequestable(url) && !SELF_CONTAINED_URL.test(url)) {
+    throw unreadable(
+      attachment,
+      "its url is not an http or https URL without credentials",
+      false,
+    );
+  }
   const response = await fetch(url, { redirect: "manual", signal });
   if (!response.ok || !response.body) {
     await response.body?.cancel();

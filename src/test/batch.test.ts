@@ -187,7 +187,7 @@ describeOnStandIn("SendBatch, when part of it fails", () => {
   });
 
   it("stops resending after three refusals and says which emails were not sent", async () => {
-    standInOf(session).failAlways({ kind: "refuse-first" });
+    standInOf(session).failAlways({ kind: "refuse-first", status: 400 });
 
     const result = await SendBatch({
       defaults: { text: "Same body" },
@@ -203,6 +203,18 @@ describeOnStandIn("SendBatch, when part of it fails", () => {
     ]);
     assert.equal(result.responses[4].error?.retryable, true);
     assert.equal(standInOf(session).requests.length, 3);
+  });
+
+  it("does not resend after a 500, even one that names an email", async () => {
+    standInOf(session).failAlways({ kind: "refuse-first", status: 500 });
+
+    const result = await SendBatch({
+      defaults: { text: "Same body" },
+      messages: readers(3),
+    });
+
+    assert.deepEqual(codesOf(result), Array(3).fill("API_ERROR"));
+    assert.equal(standInOf(session).requests.length, 1);
   });
 
   it("goes on after the email of a request SendGrid failed and one it never sent", async () => {
@@ -272,6 +284,26 @@ describeOnStandIn("SendBatch, over many requests", () => {
     assert.equal(delivered.length, 200);
     assert.equal(maxInFlight, 4);
     assert.ok(connections <= 8, `${connections} connections`);
+  });
+
+  it("does not fail 999 emails over one that repeats its own address", async () => {
+    const result = await SendBatch({
+      defaults: { text: "Same body" },
+      messages: readers(1000, (index) =>
+        index === 0 ? { cc: "reader0@example.com" } : {},
+      ),
+    });
+
+    assert.equal(result.responses[0].error?.code, "INVALID_REQUEST");
+    assert.equal(result.successful, 999);
+  });
+
+  it("takes a `concurrency` far above the number of requests", async () => {
+    session.configure({ concurrency: Number.MAX_SAFE_INTEGER });
+
+    const result = await SendBatch({ messages: readers(3, ownBody) });
+
+    assert.deepEqual(codesOf(result), ["sent", "sent", "sent"]);
   });
 
   it("gives up on a silent API after a few timeouts, not one per email", async () => {

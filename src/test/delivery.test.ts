@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 
 import { Send } from "@antelopejs/interface-email";
 
-import type { Fault } from "./stand-in/server";
+import type { EmailClientConfig } from "../implementations/email/config";
+import { close, listen } from "./support/listen";
+import { type Fault, STAND_IN_API_KEY } from "./stand-in/server";
 import { describeOnStandIn, standInOf, useSendGrid } from "./support/target";
 
 const EMAIL = { to: "ann@example.com", subject: "Hello", text: "Hello" };
@@ -117,6 +120,142 @@ describeOnStandIn("Send, when SendGrid limits, fails or stays silent", () => {
       [result.error?.code, result.error?.field, result.error?.retryable],
       ["FORBIDDEN", "from", false],
     );
+  });
+});
+
+describeOnStandIn(
+  "Send, when the host breaks or redirects the exchange",
+  () => {
+    const session = useSendGrid();
+
+    it("does not take the page behind a redirect for SendGrid's answer", async () => {
+      const requested: (string | undefined)[] = [];
+      const proxy = createServer((request, response) => {
+        requested.push(request.url);
+        request.resume();
+        if (request.url === "/v3/mail/send") {
+          response.writeHead(302, { location: "/login" });
+        }
+        response.end();
+      });
+      session.configure({ baseUrl: await listen(proxy) });
+
+      const result = await Send(EMAIL);
+      await close(proxy);
+
+      assert.deepEqual(
+        [result.success, result.error?.code, result.error?.message],
+        [false, "API_ERROR", "HTTP 302"],
+      );
+      assert.deepEqual(requested, ["/v3/mail/send"]);
+    });
+
+    it("sends again after a rate limit whose answer is cut, since its status says nothing was taken", async () => {
+      let requests = 0;
+      const api = createServer((request, response) => {
+        requests += 1;
+        request.resume();
+        if (requests > 1) {
+          response.writeHead(202).end();
+          return;
+        }
+        response.writeHead(429, { "content-length": "100" });
+        response.write("{", () => {
+          setImmediate(() => response.destroy());
+        });
+      });
+      session.configure({ baseUrl: await listen(api) });
+
+      const result = await Send(EMAIL);
+      await close(api);
+
+      assert.equal(result.error, undefined);
+      assert.equal(requests, 2);
+    });
+  },
+);
+
+describeOnStandIn("Send, when the connection fails", () => {
+  useSendGrid();
+
+  function failure(code: string, syscall?: string): Error {
+    return Object.assign(new Error(code), { code, syscall });
+  }
+
+  const failures: [string, Error, string][] = [
+    [
+      "every address of the host fails, the first by a timeout",
+      Object.assign(
+        new AggregateError([
+          failure("ETIMEDOUT", "connect"),
+          failure("ENETUNREACH", "connect"),
+        ]),
+        { code: "ETIMEDOUT" },
+      ),
+      "UNREACHABLE",
+    ],
+    [
+      "the host has no address",
+      failure("ENOTFOUND", "getaddrinfo"),
+      "UNREACHABLE",
+    ],
+    [
+      "the certificate is not trusted",
+      failure("DEPTH_ZERO_SELF_SIGNED_CERT"),
+      "UNREACHABLE",
+    ],
+    [
+      "an open connection times out",
+      failure("ETIMEDOUT", "read"),
+      "OUTCOME_UNKNOWN",
+    ],
+  ];
+  for (const [what, cause, code] of failures) {
+    it(`reports ${code} when ${what}`, async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = () =>
+        Promise.reject(new TypeError("fetch failed", { cause }));
+      try {
+        assert.equal((await Send(EMAIL)).error?.code, code);
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    });
+  }
+});
+
+describeOnStandIn("a configuration no request can be made from", () => {
+  const session = useSendGrid();
+
+  const refused: [string, Partial<EmailClientConfig>, RegExp][] = [
+    ["an API key with a line break inside", { apiKey: "SG.a\nb" }, /apiKey/],
+    ["an API key after a line break", { apiKey: "\nSG.a" }, /apiKey/],
+    ["an API key with a typographic character", { apiKey: "SG.…" }, /apiKey/],
+    ["a baseUrl without a scheme", { baseUrl: "localhost:3000" }, /baseUrl/],
+    ["an empty baseUrl", { baseUrl: "" }, /baseUrl/],
+    [
+      "a baseUrl with credentials",
+      { baseUrl: "https://user:secret@example.com" },
+      /baseUrl/,
+    ],
+    ["a timeout no timer can hold", { timeoutMs: 2 ** 31 }, /timeoutMs/],
+  ];
+  for (const [what, config, named] of refused) {
+    it(`refuses ${what}, and does not repeat a secret`, () => {
+      assert.throws(
+        () => {
+          session.configure(config);
+        },
+        ({ message }: Error) =>
+          named.test(message) && !/SG\.|secret/.test(message),
+      );
+    });
+  }
+
+  it("takes a key read from a file with its final line break", async () => {
+    session.configure({ apiKey: `${STAND_IN_API_KEY}\n` });
+
+    assert.equal((await Send(EMAIL)).error, undefined);
   });
 });
 

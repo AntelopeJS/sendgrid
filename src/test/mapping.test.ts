@@ -105,6 +105,19 @@ describeOnStandIn("Send, as SendGrid receives it", () => {
     });
   });
 
+  it("wraps each Message-ID of a references string, and sends no header for an empty one", async () => {
+    await Send({
+      ...EMAIL,
+      references: "first@example.com <next@example.com>",
+    });
+    await Send({ ...EMAIL, references: "" });
+
+    assert.deepEqual(
+      standInOf(session).delivered.map(({ headers }) => headers),
+      [{ References: "<first@example.com> <next@example.com>" }, {}],
+    );
+  });
+
   it("reads a sendAt with a UTC offset as that instant", async () => {
     await Send({ ...EMAIL, schedule: { sendAt: "2026-01-02T03:04:05+02:00" } });
 
@@ -162,6 +175,12 @@ describeOnStandIn("Send, when SendGrid must not receive the email", () => {
       "schedule.sendAt",
     ],
     [
+      "an empty sendAt",
+      { schedule: { sendAt: "" } },
+      "INVALID_SCHEDULE",
+      "schedule.sendAt",
+    ],
+    [
       "more recipients than a request may carry",
       { cc: Array.from({ length: 1000 }, (_, i) => `cc${i}@example.com`) },
       "TOO_MANY_RECIPIENTS",
@@ -171,6 +190,12 @@ describeOnStandIn("Send, when SendGrid must not receive the email", () => {
     [
       "an attachment that cannot be read",
       { attachments: [{ filename: "a.txt", path: "/nowhere/a.txt" }] },
+      "ATTACHMENT_UNREADABLE",
+      "attachments",
+    ],
+    [
+      "an attachment whose URL no retry can fix",
+      { attachments: [{ filename: "a.txt", url: "/files/a.txt" }] },
       "ATTACHMENT_UNREADABLE",
       "attachments",
     ],
