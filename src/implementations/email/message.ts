@@ -27,6 +27,9 @@ const PRIORITY_HEADERS: Record<EmailPriority, Record<string, string>> = {
 
 const INSTANT = /T.*(?:Z|[+-]\d{2}:?\d{2})$/i;
 
+/** Half of a surrogate pair, as `JSON.stringify` writes it. */
+const HALF_CHARACTER = /(?<!\\)(?:\\\\)*\\ud[89a-f]/;
+
 export interface MailContent {
   type: "text/html" | "text/plain";
   value: string;
@@ -229,13 +232,30 @@ export function buildContent(
   ];
 }
 
+/**
+ * SendGrid refuses a whole request over half of a character and names no email. The shared part needs no check: a
+ * request joins only emails whose shared parts are equal, so a broken one fails no other email.
+ */
+function checkCharacters(personalization: Personalization): Personalization {
+  if (HALF_CHARACTER.test(JSON.stringify(personalization))) {
+    throw new Refusal({
+      code: "INVALID_MESSAGE",
+      message:
+        "The subject, a header, the metadata or a recipient holds half of a character, such as an emoji cut by slice()",
+    });
+  }
+  return personalization;
+}
+
 export function buildMailRequest(params: EmailParams): MailRequest | undefined {
   const shared = { ...buildShared(params), content: buildContent(params) };
   const recipients = resolveRecipients(params);
   return (
     recipients && {
       shared,
-      personalizations: [buildPersonalization(params, recipients)],
+      personalizations: [
+        checkCharacters(buildPersonalization(params, recipients)),
+      ],
       attachments: params.attachments,
     }
   );

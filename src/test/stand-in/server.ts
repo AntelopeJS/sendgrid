@@ -16,7 +16,7 @@ import type {
   MailBody,
   StandInPersonalization,
 } from "./types";
-import { isMailBody } from "./mail-body";
+import { holdsHalfACharacter, isMailBody } from "./mail-body";
 import { ValidateMail } from "./validation";
 
 export const STAND_IN_API_KEY = "SG.stand-in";
@@ -137,8 +137,9 @@ export class StandIn {
       this.refuse(response, 413, "Payload Too Large");
       return;
     }
-    const body: unknown = JSON.parse(raw.toString("utf8"));
-    if (!isMailBody(body)) {
+    const json = raw.toString("utf8");
+    const body: unknown = JSON.parse(json);
+    if (holdsHalfACharacter(json) || !isMailBody(body)) {
       this.refuse(response, 400, "Bad Request");
       return;
     }

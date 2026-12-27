@@ -1,4 +1,4 @@
-import type { JsonObject } from "@antelopejs/interface-email";
+import type { JsonObject, JsonValue } from "@antelopejs/interface-email";
 
 import type {
   MailBody,
@@ -83,6 +83,18 @@ const isAttachment = objectWith<StandInAttachment>({
   disposition: optional(isText),
   content_id: optional(isText),
 });
+
+/** Whether a name or a text in `json` holds half of a surrogate pair, such as an emoji cut by `slice()`. */
+export function holdsHalfACharacter(json: string): boolean {
+  let isFound = false;
+  JSON.parse(json, (name: string, value: JsonValue) => {
+    isFound ||= [name, value].some(
+      (part) => isText(part) && /\p{Surrogate}/u.test(part),
+    );
+    return value;
+  });
+  return isFound;
+}
 
 /** Accepts only the fields and types SendGrid's OpenAPI description gives the body of Mail Send. */
 export const isMailBody = objectWith<MailBody>({
