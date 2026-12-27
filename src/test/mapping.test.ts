@@ -162,6 +162,12 @@ describeOnStandIn("Send, when SendGrid must not receive the email", () => {
       "schedule.sendAt",
     ],
     [
+      "an empty sendAt",
+      { schedule: { sendAt: "" } },
+      "INVALID_SCHEDULE",
+      "schedule.sendAt",
+    ],
+    [
       "more recipients than a request may carry",
       { cc: Array.from({ length: 1000 }, (_, i) => `cc${i}@example.com`) },
       "TOO_MANY_RECIPIENTS",

@@ -163,7 +163,7 @@ export function buildShared(params: SharedParams): SharedPart {
 
 function toSendAt(schedule: EmailParams["schedule"]): number | undefined {
   const sendAt = schedule?.sendAt;
-  if (!sendAt) {
+  if (sendAt === undefined) {
     return undefined;
   }
   const time =
