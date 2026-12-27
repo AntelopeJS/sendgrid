@@ -128,17 +128,18 @@ export async function postMail(
   };
 
   try {
-    let response = await fetch(`${baseUrl}/v3/mail/send`, request);
-    while (response.status === HTTP_TOO_MANY_REQUESTS) {
+    for (;;) {
+      const response = await fetch(`${baseUrl}/v3/mail/send`, request);
+      const outcome = await readOutcome(response);
       const wait = rateLimitWait(response);
-      if (performance.now() + wait >= deadline) {
-        break;
+      if (
+        response.status !== HTTP_TOO_MANY_REQUESTS ||
+        performance.now() + wait >= deadline
+      ) {
+        return outcome;
       }
-      await response.arrayBuffer();
       await delay(wait);
-      response = await fetch(`${baseUrl}/v3/mail/send`, request);
     }
-    return await readOutcome(response);
   } catch (error) {
     return readFailure(error);
   }

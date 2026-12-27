@@ -112,28 +112,6 @@ describeOnStandIn("Send, when SendGrid limits, fails or stays silent", () => {
     );
   });
 
-  it("does not take the page behind a redirect for SendGrid's answer", async () => {
-    const requested: (string | undefined)[] = [];
-    const proxy = createServer((request, response) => {
-      requested.push(request.url);
-      request.resume();
-      if (request.url === "/v3/mail/send") {
-        response.writeHead(302, { location: "/login" });
-      }
-      response.end();
-    });
-    session.configure({ baseUrl: await listen(proxy) });
-
-    const result = await Send(EMAIL);
-    await close(proxy);
-
-    assert.deepEqual(
-      [result.success, result.error?.code, result.error?.message],
-      [false, "API_ERROR", "HTTP 302"],
-    );
-    assert.deepEqual(requested, ["/v3/mail/send"]);
-  });
-
   it("names the sender SendGrid has not verified", async () => {
     const result = await Send({ ...EMAIL, from: "shop@unverified.test" });
 
@@ -143,6 +121,58 @@ describeOnStandIn("Send, when SendGrid limits, fails or stays silent", () => {
     );
   });
 });
+
+describeOnStandIn(
+  "Send, when the host breaks or redirects the exchange",
+  () => {
+    const session = useSendGrid();
+
+    it("does not take the page behind a redirect for SendGrid's answer", async () => {
+      const requested: (string | undefined)[] = [];
+      const proxy = createServer((request, response) => {
+        requested.push(request.url);
+        request.resume();
+        if (request.url === "/v3/mail/send") {
+          response.writeHead(302, { location: "/login" });
+        }
+        response.end();
+      });
+      session.configure({ baseUrl: await listen(proxy) });
+
+      const result = await Send(EMAIL);
+      await close(proxy);
+
+      assert.deepEqual(
+        [result.success, result.error?.code, result.error?.message],
+        [false, "API_ERROR", "HTTP 302"],
+      );
+      assert.deepEqual(requested, ["/v3/mail/send"]);
+    });
+
+    it("sends again after a rate limit whose answer is cut, since its status says nothing was taken", async () => {
+      let requests = 0;
+      const api = createServer((request, response) => {
+        requests += 1;
+        request.resume();
+        if (requests > 1) {
+          response.writeHead(202).end();
+          return;
+        }
+        response.writeHead(429, { "content-length": "100" });
+        response.write("{", () => {
+          setImmediate(() => response.destroy());
+        });
+      });
+      session.configure({ baseUrl: await listen(api) });
+
+      const result = await Send(EMAIL);
+      await close(api);
+
+      assert.equal(result.error, undefined);
+      assert.equal(requests, 2);
+    });
+  },
+);
 
 describeOnStandIn("the connections and hosts Send uses", () => {
   const session = useSendGrid();
