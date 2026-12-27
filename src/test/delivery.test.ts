@@ -175,6 +175,55 @@ describeOnStandIn(
   },
 );
 
+describeOnStandIn("Send, when the connection fails", () => {
+  useSendGrid();
+
+  function failure(code: string, syscall?: string): Error {
+    return Object.assign(new Error(code), { code, syscall });
+  }
+
+  const failures: [string, Error, string][] = [
+    [
+      "every address of the host fails, the first by a timeout",
+      Object.assign(
+        new AggregateError([
+          failure("ETIMEDOUT", "connect"),
+          failure("ENETUNREACH", "connect"),
+        ]),
+        { code: "ETIMEDOUT" },
+      ),
+      "UNREACHABLE",
+    ],
+    [
+      "the host has no address",
+      failure("ENOTFOUND", "getaddrinfo"),
+      "UNREACHABLE",
+    ],
+    [
+      "the certificate is not trusted",
+      failure("DEPTH_ZERO_SELF_SIGNED_CERT"),
+      "UNREACHABLE",
+    ],
+    [
+      "an open connection times out",
+      failure("ETIMEDOUT", "read"),
+      "OUTCOME_UNKNOWN",
+    ],
+  ];
+  for (const [what, cause, code] of failures) {
+    it(`reports ${code} when ${what}`, async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = () =>
+        Promise.reject(new TypeError("fetch failed", { cause }));
+      try {
+        assert.equal((await Send(EMAIL)).error?.code, code);
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    });
+  }
+});
+
 describeOnStandIn("a configuration no request can be made from", () => {
   const session = useSendGrid();
 
