@@ -3,8 +3,9 @@ import { createServer } from "node:http";
 
 import { Send } from "@antelopejs/interface-email";
 
+import type { EmailClientConfig } from "../implementations/email/config";
 import { close, listen } from "./support/listen";
-import type { Fault } from "./stand-in/server";
+import { type Fault, STAND_IN_API_KEY } from "./stand-in/server";
 import { describeOnStandIn, standInOf, useSendGrid } from "./support/target";
 
 const EMAIL = { to: "ann@example.com", subject: "Hello", text: "Hello" };
@@ -173,6 +174,41 @@ describeOnStandIn(
     });
   },
 );
+
+describeOnStandIn("a configuration no request can be made from", () => {
+  const session = useSendGrid();
+
+  const refused: [string, Partial<EmailClientConfig>, RegExp][] = [
+    ["an API key with a line break inside", { apiKey: "SG.a\nb" }, /apiKey/],
+    ["an API key after a line break", { apiKey: "\nSG.a" }, /apiKey/],
+    ["an API key with a typographic character", { apiKey: "SG.…" }, /apiKey/],
+    ["a baseUrl without a scheme", { baseUrl: "localhost:3000" }, /baseUrl/],
+    ["an empty baseUrl", { baseUrl: "" }, /baseUrl/],
+    [
+      "a baseUrl with credentials",
+      { baseUrl: "https://user:secret@example.com" },
+      /baseUrl/,
+    ],
+    ["a timeout no timer can hold", { timeoutMs: 2 ** 31 }, /timeoutMs/],
+  ];
+  for (const [what, config, named] of refused) {
+    it(`refuses ${what}, and does not repeat a secret`, () => {
+      assert.throws(
+        () => {
+          session.configure(config);
+        },
+        ({ message }: Error) =>
+          named.test(message) && !/SG\.|secret/.test(message),
+      );
+    });
+  }
+
+  it("takes a key read from a file with its final line break", async () => {
+    session.configure({ apiKey: `${STAND_IN_API_KEY}\n` });
+
+    assert.equal((await Send(EMAIL)).error, undefined);
+  });
+});
 
 describeOnStandIn("the connections and hosts Send uses", () => {
   const session = useSendGrid();

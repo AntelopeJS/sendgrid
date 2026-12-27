@@ -70,7 +70,7 @@ export default defineConfig({
 | `sandbox`        | `true` has SendGrid validate every message and deliver none. Defaults to `false`.                                              |
 | `timeoutMs`      | Longest one request to SendGrid may take, waits on a rate limit included. Defaults to `30000`.                                 |
 | `concurrency`    | Most requests one `SendBatch` keeps in flight. Defaults to `16`.                                                               |
-| `baseUrl`        | Replaces the region's host, to go through a proxy or a local stand-in.                                                         |
+| `baseUrl`        | Replaces the region's host, to go through a proxy or a local stand-in. An `http` or `https` URL without credentials.           |
 
 > **Warning:** If the whitelist leaves no `to` recipient, the module skips the send and returns a successful response without a message ID, even if `cc` or `bcc` recipients remain. Do not treat this response as proof of delivery.
 
