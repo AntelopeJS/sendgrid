@@ -128,6 +128,39 @@ describeOnStandIn("Send, as SendGrid receives it", () => {
   });
 });
 
+describeOnStandIn("Send, with attachments", () => {
+  const session = useSendGrid();
+
+  it("reads an attachment from the source it defines, whatever it leaves undefined", async () => {
+    const files = createServer((_, response) => {
+      response.end("file");
+    });
+    const url = await listen(files);
+    const file = Buffer.from("file");
+    const sources = [
+      { content: file, encoding: undefined },
+      { content: file.toString("base64"), encoding: "base64" as const },
+      { path: __filename, content: undefined },
+      { url, content: undefined, path: undefined },
+    ];
+
+    const result = await Send({
+      ...EMAIL,
+      attachments: sources.map((source) => ({ filename: "a.txt", ...source })),
+    });
+    await close(files);
+
+    assert.equal(result.error, undefined);
+    const [buffer, base64, path, download] = standInOf(
+      session,
+    ).delivered[0].attachments.map(({ content }) =>
+      Buffer.from(content, "base64").toString(),
+    );
+    assert.deepEqual([buffer, base64, download], ["file", "file", "file"]);
+    assert.match(path, /reads an attachment from the source it defines/);
+  });
+});
+
 describeOnStandIn("Send, when SendGrid must not receive the email", () => {
   const session = useSendGrid();
 

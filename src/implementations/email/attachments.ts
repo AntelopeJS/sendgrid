@@ -1,6 +1,11 @@
 import { createReadStream } from "node:fs";
 
-import type { Attachment } from "@antelopejs/interface-email";
+import type {
+  Attachment,
+  Base64Attachment,
+  BufferAttachment,
+  PathAttachment,
+} from "@antelopejs/interface-email";
 
 import { getConfig, isRequestable } from "./config";
 import { Refusal } from "./refusal";
@@ -79,22 +84,27 @@ async function download(
   return readAll(attachment, response.body);
 }
 
+function holdsContent(
+  attachment: Attachment,
+): attachment is Base64Attachment | BufferAttachment {
+  return "content" in attachment && attachment.content !== undefined;
+}
+
+function namesPath(attachment: Attachment): attachment is PathAttachment {
+  return "path" in attachment && attachment.path !== undefined;
+}
+
 async function readContent(attachment: Attachment): Promise<string> {
-  if ("content" in attachment) {
-    return "encoding" in attachment
-      ? attachment.content
-      : attachment.content.toString("base64");
+  if (holdsContent(attachment)) {
+    const { content } = attachment;
+    return Buffer.isBuffer(content) ? content.toString("base64") : content;
   }
 
   const signal = AbortSignal.timeout(getConfig().timeoutMs);
   try {
-    const bytes =
-      "path" in attachment
-        ? await readAll(
-            attachment,
-            createReadStream(attachment.path, { signal }),
-          )
-        : await download(attachment, attachment.url, signal);
+    const bytes = namesPath(attachment)
+      ? await readAll(attachment, createReadStream(attachment.path, { signal }))
+      : await download(attachment, attachment.url, signal);
     return bytes.toString("base64");
   } catch (error) {
     if (error instanceof Refusal) {
@@ -104,7 +114,7 @@ async function readContent(attachment: Attachment): Promise<string> {
     throw unreadable(
       attachment,
       cause instanceof Error ? cause.message : String(cause),
-      "url" in attachment,
+      !namesPath(attachment),
     );
   }
 }
