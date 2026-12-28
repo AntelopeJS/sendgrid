@@ -518,5 +518,25 @@ describeOnStandIn(
         assert.equal(standInOf(session).requests.length, 0);
       });
     }
+
+    it("says which text is broken when a subject or a variable holds half of an emoji", async () => {
+      const half = "\u{1F600}".slice(0, 1);
+      const broken: Partial<TemplateEmailParams>[] = [
+        { subject: half },
+        { variables: { name: half } },
+        { template: { id: TEMPLATE_ID }, variables: { name: { first: half } } },
+      ];
+
+      for (const params of broken) {
+        const { error } = await SendTemplate({
+          ...PEOPLE,
+          subject: "News",
+          template: { content: "Hi {{name}}", type: "text" },
+          ...params,
+        });
+
+        assert.equal(error?.code, "INVALID_MESSAGE");
+      }
+    });
   },
 );

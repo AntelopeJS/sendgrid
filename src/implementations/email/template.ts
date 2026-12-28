@@ -16,6 +16,7 @@ import {
   buildContent,
   buildPersonalization,
   buildShared,
+  checkCharacters,
   nonEmptyRecord,
 } from "./message";
 import { resolveRecipients } from "./recipients";
@@ -166,11 +167,12 @@ export function buildTemplateRequest(
   return {
     shared: { ...shared, ...content },
     personalizations: (ownCopies ? to.map((address) => [address]) : [to]).map(
-      (copy) => ({
-        ...envelope,
-        to: copy,
-        ...personalize(variablesOf(params, copy)),
-      }),
+      (copy) =>
+        checkCharacters({
+          ...envelope,
+          to: copy,
+          ...personalize(variablesOf(params, copy)),
+        }),
     ),
     attachments,
   };
