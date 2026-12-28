@@ -13,7 +13,8 @@ import { Refusal } from "./refusal";
 /** SendGrid refuses an email of 30 MB or more, attachments included. */
 export const MAX_EMAIL_BYTES = 30 * 1024 * 1024;
 
-const HTTP_TOO_MANY_REQUESTS = 429;
+/** Request Timeout, Too Early and Too Many Requests: the client errors that ask for the same request later. */
+const HTTP_ASK_LATER = new Set([408, 425, 429]);
 const HTTP_SERVER_ERROR_MIN = 500;
 
 const SELF_CONTAINED_URL = /^(?:blob|data):/i;
@@ -77,7 +78,7 @@ async function download(
     throw unreadable(
       attachment,
       `HTTP ${response.status}`,
-      response.status === HTTP_TOO_MANY_REQUESTS ||
+      HTTP_ASK_LATER.has(response.status) ||
         response.status >= HTTP_SERVER_ERROR_MIN,
     );
   }

@@ -159,6 +159,32 @@ describeOnStandIn("Send, with attachments", () => {
     assert.deepEqual([buffer, base64, download], ["file", "file", "file"]);
     assert.match(path, /reads an attachment from the source it defines/);
   });
+
+  it("calls an attachment retryable only when its URL may answer later", async () => {
+    const files = createServer(({ url }, response) => {
+      response.writeHead(Number(url?.slice(1))).end();
+    });
+    const url = await listen(files);
+
+    const answers: [number, boolean | undefined][] = [];
+    for (const status of [404, 408, 410, 425, 429, 500]) {
+      const { error } = await Send({
+        ...EMAIL,
+        attachments: [{ filename: "a.txt", url: `${url}/${status}` }],
+      });
+      answers.push([status, error?.retryable]);
+    }
+    await close(files);
+
+    assert.deepEqual(answers, [
+      [404, false],
+      [408, true],
+      [410, false],
+      [425, true],
+      [429, true],
+      [500, true],
+    ]);
+  });
 });
 
 describeOnStandIn("Send, when SendGrid must not receive the email", () => {
