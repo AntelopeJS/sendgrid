@@ -14,7 +14,7 @@ Mail Send has no idempotency key. The module sends a request again only when Sen
 
 ## Versioning
 
-The `@antelopejs/interface-core` and `@antelopejs/interface-email` ranges appear in `package.json`, `playground/package.json`, and the compatibility tables in `README.md` and `playground/README.md`; when you change a minimum, change them together. Every `@antelopejs/*` range stops below the next minor of its floor: `>=0.5.1 <0.6.0` on a 0.x package, `~1.23.3` on a 1.x one. The `dependency:ranges` step of `pnpm run checks` enforces it in every tracked `package.json`.
+The `@antelopejs/interface-core` and `@antelopejs/interface-email` ranges appear in `package.json`, `playground/package.json`, and the compatibility tables in `README.md` and `playground/README.md`; when you change a minimum, change them together. Every `@antelopejs/*` range is a tilde on its floor, `~0.5.1` or `~1.23.3`; the `dependency:ranges` step refuses `>=0.5.1 <0.6.0`. Only `pnpm run checks --registry` runs that step, on every tracked `package.json`, so a pull request can pass with a range it refuses.
 
 ## Tests
 

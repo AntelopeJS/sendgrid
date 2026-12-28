@@ -224,13 +224,13 @@ class BatchRun {
   }
 
   private report(): BatchEmailResponse {
-    const { messages } = this.params;
+    const { messages, defaults } = this.params;
     const unsent = createUnsentResponse(this.stopReason ?? STOPPED);
     const responses = messages.map((message, index) => ({
       ...(this.results.get(index) ?? unsent),
       batchId: message.batchId,
       index,
-      recipient: getFirstRecipient(message.to),
+      recipient: getFirstRecipient(withDefaults(message, defaults).to),
     }));
     const successful = responses.filter(({ success }) => success).length;
     return {

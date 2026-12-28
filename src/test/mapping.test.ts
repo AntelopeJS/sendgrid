@@ -128,6 +128,65 @@ describeOnStandIn("Send, as SendGrid receives it", () => {
   });
 });
 
+describeOnStandIn("Send, with attachments", () => {
+  const session = useSendGrid();
+
+  it("reads an attachment from the source it defines, whatever it leaves undefined", async () => {
+    const files = createServer((_, response) => {
+      response.end("file");
+    });
+    const url = await listen(files);
+    const file = Buffer.from("file");
+    const sources = [
+      { content: file, encoding: undefined },
+      { content: file.toString("base64"), encoding: "base64" as const },
+      { path: __filename, content: undefined },
+      { url, content: undefined, path: undefined },
+    ];
+
+    const result = await Send({
+      ...EMAIL,
+      attachments: sources.map((source) => ({ filename: "a.txt", ...source })),
+    });
+    await close(files);
+
+    assert.equal(result.error, undefined);
+    const [buffer, base64, path, download] = standInOf(
+      session,
+    ).delivered[0].attachments.map(({ content }) =>
+      Buffer.from(content, "base64").toString(),
+    );
+    assert.deepEqual([buffer, base64, download], ["file", "file", "file"]);
+    assert.match(path, /reads an attachment from the source it defines/);
+  });
+
+  it("calls an attachment retryable only when its URL may answer later", async () => {
+    const files = createServer(({ url }, response) => {
+      response.writeHead(Number(url?.slice(1))).end();
+    });
+    const url = await listen(files);
+
+    const answers: [number, boolean | undefined][] = [];
+    for (const status of [404, 408, 410, 425, 429, 500]) {
+      const { error } = await Send({
+        ...EMAIL,
+        attachments: [{ filename: "a.txt", url: `${url}/${status}` }],
+      });
+      answers.push([status, error?.retryable]);
+    }
+    await close(files);
+
+    assert.deepEqual(answers, [
+      [404, false],
+      [408, true],
+      [410, false],
+      [425, true],
+      [429, true],
+      [500, true],
+    ]);
+  });
+});
+
 describeOnStandIn("Send, when SendGrid must not receive the email", () => {
   const session = useSendGrid();
 
@@ -187,6 +246,7 @@ describeOnStandIn("Send, when SendGrid must not receive the email", () => {
       "to",
     ],
     ["no recipient", { to: [] }, "MISSING_RECIPIENT", "to"],
+    ["an empty subject", { subject: "" }, "MISSING_SUBJECT", "subject"],
     [
       "an attachment that cannot be read",
       { attachments: [{ filename: "a.txt", path: "/nowhere/a.txt" }] },
@@ -372,6 +432,34 @@ describeOnStandIn("SendTemplate, as SendGrid receives it", () => {
     assert.deepEqual(email.cc, ["boss@example.com"]);
   });
 
+  it("renders an inline template that leaves the id of a hosted one undefined", async () => {
+    const template = {
+      id: undefined,
+      content: "Hi {{name}}",
+      type: "text" as const,
+    };
+
+    const result = await SendTemplate({
+      to: "ann@example.com",
+      subject: "News",
+      template,
+      variables: { name: "Ann" },
+    });
+
+    assert.equal(result.error, undefined);
+    assert.equal(standInOf(session).delivered[0].text, "Hi Ann");
+  });
+
+  it("leaves the subject to a hosted template when the email has none", async () => {
+    const result = await SendTemplate({
+      to: "ann@example.com",
+      template: { id: TEMPLATE_ID },
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(standInOf(session).requests.length, 1);
+  });
+
   it("shows recipients to each other when they share their variables", async () => {
     await SendTemplate({
       to: ["ann@example.com", "bob@example.com"],
@@ -456,5 +544,25 @@ describeOnStandIn(
         assert.equal(standInOf(session).requests.length, 0);
       });
     }
+
+    it("says which text is broken when a subject or a variable holds half of an emoji", async () => {
+      const half = "\u{1F600}".slice(0, 1);
+      const broken: Partial<TemplateEmailParams>[] = [
+        { subject: half },
+        { variables: { name: half } },
+        { template: { id: TEMPLATE_ID }, variables: { name: { first: half } } },
+      ];
+
+      for (const params of broken) {
+        const { error } = await SendTemplate({
+          ...PEOPLE,
+          subject: "News",
+          template: { content: "Hi {{name}}", type: "text" },
+          ...params,
+        });
+
+        assert.equal(error?.code, "INVALID_MESSAGE");
+      }
+    });
   },
 );

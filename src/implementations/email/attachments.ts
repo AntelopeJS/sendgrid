@@ -1,6 +1,11 @@
 import { createReadStream } from "node:fs";
 
-import type { Attachment } from "@antelopejs/interface-email";
+import type {
+  Attachment,
+  Base64Attachment,
+  BufferAttachment,
+  PathAttachment,
+} from "@antelopejs/interface-email";
 
 import { getConfig, isRequestable } from "./config";
 import { Refusal } from "./refusal";
@@ -8,7 +13,8 @@ import { Refusal } from "./refusal";
 /** SendGrid refuses an email of 30 MB or more, attachments included. */
 export const MAX_EMAIL_BYTES = 30 * 1024 * 1024;
 
-const HTTP_TOO_MANY_REQUESTS = 429;
+/** Request Timeout, Too Early and Too Many Requests: the client errors that ask for the same request later. */
+const HTTP_ASK_LATER = new Set([408, 425, 429]);
 const HTTP_SERVER_ERROR_MIN = 500;
 
 const SELF_CONTAINED_URL = /^(?:blob|data):/i;
@@ -72,29 +78,34 @@ async function download(
     throw unreadable(
       attachment,
       `HTTP ${response.status}`,
-      response.status === HTTP_TOO_MANY_REQUESTS ||
+      HTTP_ASK_LATER.has(response.status) ||
         response.status >= HTTP_SERVER_ERROR_MIN,
     );
   }
   return readAll(attachment, response.body);
 }
 
+function holdsContent(
+  attachment: Attachment,
+): attachment is Base64Attachment | BufferAttachment {
+  return "content" in attachment && attachment.content !== undefined;
+}
+
+function namesPath(attachment: Attachment): attachment is PathAttachment {
+  return "path" in attachment && attachment.path !== undefined;
+}
+
 async function readContent(attachment: Attachment): Promise<string> {
-  if ("content" in attachment) {
-    return "encoding" in attachment
-      ? attachment.content
-      : attachment.content.toString("base64");
+  if (holdsContent(attachment)) {
+    const { content } = attachment;
+    return Buffer.isBuffer(content) ? content.toString("base64") : content;
   }
 
   const signal = AbortSignal.timeout(getConfig().timeoutMs);
   try {
-    const bytes =
-      "path" in attachment
-        ? await readAll(
-            attachment,
-            createReadStream(attachment.path, { signal }),
-          )
-        : await download(attachment, attachment.url, signal);
+    const bytes = namesPath(attachment)
+      ? await readAll(attachment, createReadStream(attachment.path, { signal }))
+      : await download(attachment, attachment.url, signal);
     return bytes.toString("base64");
   } catch (error) {
     if (error instanceof Refusal) {
@@ -104,7 +115,7 @@ async function readContent(attachment: Attachment): Promise<string> {
     throw unreadable(
       attachment,
       cause instanceof Error ? cause.message : String(cause),
-      "url" in attachment,
+      !namesPath(attachment),
     );
   }
 }

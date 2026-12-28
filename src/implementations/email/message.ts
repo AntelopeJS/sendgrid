@@ -236,18 +236,27 @@ export function buildContent(
  * SendGrid refuses a whole request over half of a character and names no email. The shared part needs no check: a
  * request joins only emails whose shared parts are equal, so a broken one fails no other email.
  */
-function checkCharacters(personalization: Personalization): Personalization {
+export function checkCharacters(
+  personalization: Personalization,
+): Personalization {
   if (HALF_CHARACTER.test(JSON.stringify(personalization))) {
     throw new Refusal({
       code: "INVALID_MESSAGE",
       message:
-        "The subject, a header, the metadata or a recipient holds half of a character, such as an emoji cut by slice()",
+        "The subject, a header, the metadata, a recipient or a template variable holds half of a character, such as an emoji cut by slice()",
     });
   }
   return personalization;
 }
 
 export function buildMailRequest(params: EmailParams): MailRequest | undefined {
+  if (!params.subject) {
+    throw new Refusal({
+      code: "MISSING_SUBJECT",
+      message: "The email has no subject, which SendGrid requires",
+      field: "subject",
+    });
+  }
   const shared = { ...buildShared(params), content: buildContent(params) };
   const recipients = resolveRecipients(params);
   return (

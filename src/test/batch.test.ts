@@ -312,6 +312,34 @@ describeOnStandIn(
       );
     });
 
+    it("does not fail the others over a message without a subject", async () => {
+      const result = await SendBatch({
+        defaults: { text: "Same body" },
+        messages: readers(4, (index) => (index === 1 ? { subject: "" } : {})),
+      });
+
+      assert.deepEqual(codesOf(result), [
+        "sent",
+        "MISSING_SUBJECT",
+        "sent",
+        "sent",
+      ]);
+      assert.equal(standInOf(session).requests.length, 1);
+    });
+
+    it("names the recipient a message takes from the defaults", async () => {
+      const [message] = readers(1);
+      Reflect.deleteProperty(message, "to");
+
+      const result = await SendBatch({
+        defaults: { to: "ann@example.com", text: "Same body" },
+        messages: [message],
+      });
+
+      assert.deepEqual(standInOf(session).delivered[0].to, ["ann@example.com"]);
+      assert.equal(result.responses[0].recipient, "ann@example.com");
+    });
+
     it("keeps the default of an option a message leaves undefined", async () => {
       await SendBatch({
         defaults: {
@@ -358,6 +386,39 @@ describeOnStandIn("SendBatch, over many requests", () => {
 
     assert.equal(result.responses[0].error?.code, "INVALID_REQUEST");
     assert.equal(result.successful, 999);
+  });
+
+  it("groups long bodies that differ only at their end without stalling", async () => {
+    standInOf(session).failAlways({ kind: "status", status: 500 });
+    const start = "x".repeat(50_000);
+    const messages = readers(1000, (index) => ({
+      text: `${start}${String(index).padStart(4, "0")}`,
+    }));
+    const before = performance.now();
+
+    await SendBatch({ continueOnError: false, messages });
+
+    const elapsed = performance.now() - before;
+    assert.equal(standInOf(session).requests.length, 1);
+    assert.ok(elapsed < 1500, `took ${elapsed} ms`);
+  });
+
+  it("keeps apart long bodies that differ, and joins those that are equal", async () => {
+    const start = "x".repeat(20_000);
+
+    await SendBatch({
+      messages: readers(60, (index) => ({
+        text: `${start}${String(index % 30).padStart(2, "0")}`,
+      })),
+    });
+
+    const { requests, delivered } = standInOf(session);
+    assert.equal(requests.length, 30);
+    for (const { subject, text } of delivered) {
+      const index = Number(subject?.slice("Issue ".length));
+      assert.equal(text?.slice(-2), String(index % 30).padStart(2, "0"));
+    }
+    assert.equal(delivered.length, 60);
   });
 
   it("takes a `concurrency` far above the number of requests", async () => {

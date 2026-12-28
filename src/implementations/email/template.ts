@@ -16,6 +16,7 @@ import {
   buildContent,
   buildPersonalization,
   buildShared,
+  checkCharacters,
   nonEmptyRecord,
 } from "./message";
 import { resolveRecipients } from "./recipients";
@@ -31,6 +32,12 @@ interface TemplatePart {
   content?: MailContent[];
   template_id?: string;
   personalize: (variables: JsonObject) => Partial<Personalization>;
+}
+
+function isHosted(
+  template: TemplateEmailParams["template"],
+): template is ProviderTemplate {
+  return "id" in template && template.id !== undefined;
 }
 
 function hostedTemplate(template: ProviderTemplate): TemplatePart {
@@ -152,20 +159,20 @@ export function buildTemplateRequest(
   }
 
   const envelope = buildPersonalization(params, recipients);
-  const { personalize, ...content } =
-    "id" in template
-      ? hostedTemplate(template)
-      : ownCopies
-        ? substitutedTemplate(template)
-        : renderedTemplate(template, variablesOf(params, to));
+  const { personalize, ...content } = isHosted(template)
+    ? hostedTemplate(template)
+    : ownCopies
+      ? substitutedTemplate(template)
+      : renderedTemplate(template, variablesOf(params, to));
   return {
     shared: { ...shared, ...content },
     personalizations: (ownCopies ? to.map((address) => [address]) : [to]).map(
-      (copy) => ({
-        ...envelope,
-        to: copy,
-        ...personalize(variablesOf(params, copy)),
-      }),
+      (copy) =>
+        checkCharacters({
+          ...envelope,
+          to: copy,
+          ...personalize(variablesOf(params, copy)),
+        }),
     ),
     attachments,
   };
