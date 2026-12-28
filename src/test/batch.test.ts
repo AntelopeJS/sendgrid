@@ -327,6 +327,19 @@ describeOnStandIn(
       assert.equal(standInOf(session).requests.length, 1);
     });
 
+    it("names the recipient a message takes from the defaults", async () => {
+      const [message] = readers(1);
+      Reflect.deleteProperty(message, "to");
+
+      const result = await SendBatch({
+        defaults: { to: "ann@example.com", text: "Same body" },
+        messages: [message],
+      });
+
+      assert.deepEqual(standInOf(session).delivered[0].to, ["ann@example.com"]);
+      assert.equal(result.responses[0].recipient, "ann@example.com");
+    });
+
     it("keeps the default of an option a message leaves undefined", async () => {
       await SendBatch({
         defaults: {
