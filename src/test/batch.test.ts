@@ -312,6 +312,21 @@ describeOnStandIn(
       );
     });
 
+    it("does not fail the others over a message without a subject", async () => {
+      const result = await SendBatch({
+        defaults: { text: "Same body" },
+        messages: readers(4, (index) => (index === 1 ? { subject: "" } : {})),
+      });
+
+      assert.deepEqual(codesOf(result), [
+        "sent",
+        "MISSING_SUBJECT",
+        "sent",
+        "sent",
+      ]);
+      assert.equal(standInOf(session).requests.length, 1);
+    });
+
     it("keeps the default of an option a message leaves undefined", async () => {
       await SendBatch({
         defaults: {

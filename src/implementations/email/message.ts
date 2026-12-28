@@ -248,6 +248,13 @@ function checkCharacters(personalization: Personalization): Personalization {
 }
 
 export function buildMailRequest(params: EmailParams): MailRequest | undefined {
+  if (!params.subject) {
+    throw new Refusal({
+      code: "MISSING_SUBJECT",
+      message: "The email has no subject, which SendGrid requires",
+      field: "subject",
+    });
+  }
   const shared = { ...buildShared(params), content: buildContent(params) };
   const recipients = resolveRecipients(params);
   return (

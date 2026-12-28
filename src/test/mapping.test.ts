@@ -220,6 +220,7 @@ describeOnStandIn("Send, when SendGrid must not receive the email", () => {
       "to",
     ],
     ["no recipient", { to: [] }, "MISSING_RECIPIENT", "to"],
+    ["an empty subject", { subject: "" }, "MISSING_SUBJECT", "subject"],
     [
       "an attachment that cannot be read",
       { attachments: [{ filename: "a.txt", path: "/nowhere/a.txt" }] },
@@ -421,6 +422,16 @@ describeOnStandIn("SendTemplate, as SendGrid receives it", () => {
 
     assert.equal(result.error, undefined);
     assert.equal(standInOf(session).delivered[0].text, "Hi Ann");
+  });
+
+  it("leaves the subject to a hosted template when the email has none", async () => {
+    const result = await SendTemplate({
+      to: "ann@example.com",
+      template: { id: TEMPLATE_ID },
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(standInOf(session).requests.length, 1);
   });
 
   it("shows recipients to each other when they share their variables", async () => {
