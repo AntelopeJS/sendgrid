@@ -1,7 +1,15 @@
+import { createHash } from "node:crypto";
+
 import type { Attachment } from "@antelopejs/interface-email";
 
 import type { MailRequest, Personalization } from "./message";
 import { MAX_RECIPIENTS } from "./recipients";
+
+/** V8 hashes a longer string by its length alone, so a `Map` compares it in full with each key of that length. */
+const MAX_HASHED_LENGTH = 16_383;
+
+/** Long bodies told apart by comparison, so one that many emails share is not digested for each. The rest use a digest. */
+const MAX_LONG_BODIES = 8;
 
 export interface BatchEntry {
   index: number;
@@ -39,9 +47,20 @@ function createKeyOf(): (mail: MailRequest) => string {
     ids.set(value, id);
     return id;
   };
+  let longBodies = 0;
+  const bodyIdOf = (body: string): number | string => {
+    if (body.length <= MAX_HASHED_LENGTH || ids.has(body)) {
+      return idOf(body);
+    }
+    if (longBodies < MAX_LONG_BODIES) {
+      longBodies += 1;
+      return idOf(body);
+    }
+    return createHash("sha256").update(body, "utf16le").digest("base64");
+  };
   return ({ shared: { content = [], ...rest }, attachments }) =>
     JSON.stringify([
-      content.map(({ type, value }) => [type, idOf(value)]),
+      content.map(({ type, value }) => [type, bodyIdOf(value)]),
       attachments?.length ? idOf(attachments) : null,
       rest,
     ]);
