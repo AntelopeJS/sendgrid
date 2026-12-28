@@ -33,6 +33,12 @@ interface TemplatePart {
   personalize: (variables: JsonObject) => Partial<Personalization>;
 }
 
+function isHosted(
+  template: TemplateEmailParams["template"],
+): template is ProviderTemplate {
+  return "id" in template && template.id !== undefined;
+}
+
 function hostedTemplate(template: ProviderTemplate): TemplatePart {
   if (!template.id.startsWith(DYNAMIC_TEMPLATE_PREFIX)) {
     throw new Refusal({
@@ -152,12 +158,11 @@ export function buildTemplateRequest(
   }
 
   const envelope = buildPersonalization(params, recipients);
-  const { personalize, ...content } =
-    "id" in template
-      ? hostedTemplate(template)
-      : ownCopies
-        ? substitutedTemplate(template)
-        : renderedTemplate(template, variablesOf(params, to));
+  const { personalize, ...content } = isHosted(template)
+    ? hostedTemplate(template)
+    : ownCopies
+      ? substitutedTemplate(template)
+      : renderedTemplate(template, variablesOf(params, to));
   return {
     shared: { ...shared, ...content },
     personalizations: (ownCopies ? to.map((address) => [address]) : [to]).map(

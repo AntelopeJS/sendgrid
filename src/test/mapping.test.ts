@@ -405,6 +405,24 @@ describeOnStandIn("SendTemplate, as SendGrid receives it", () => {
     assert.deepEqual(email.cc, ["boss@example.com"]);
   });
 
+  it("renders an inline template that leaves the id of a hosted one undefined", async () => {
+    const template = {
+      id: undefined,
+      content: "Hi {{name}}",
+      type: "text" as const,
+    };
+
+    const result = await SendTemplate({
+      to: "ann@example.com",
+      subject: "News",
+      template,
+      variables: { name: "Ann" },
+    });
+
+    assert.equal(result.error, undefined);
+    assert.equal(standInOf(session).delivered[0].text, "Hi Ann");
+  });
+
   it("shows recipients to each other when they share their variables", async () => {
     await SendTemplate({
       to: ["ann@example.com", "bob@example.com"],
