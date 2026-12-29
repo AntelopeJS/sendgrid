@@ -283,7 +283,7 @@ describeOnStandIn("Send, when SendGrid must not receive the email", () => {
     });
 
     assert.equal(result.error?.code, "EMAIL_TOO_LARGE");
-    assert.equal(standInOf(session).requests.length, 0);
+    assert.equal(standInOf(session).connections, 0);
   });
 
   it("refuses an email without a sender", async () => {

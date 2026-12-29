@@ -1,14 +1,9 @@
-export interface RefusalDetails {
-  code: string;
-  message: string;
-  field?: string;
-  retryable?: boolean;
-}
+import type { EmailError } from "@antelopejs/interface-email";
 
 export class Refusal extends Error {
-  readonly details: RefusalDetails;
+  readonly details: EmailError;
 
-  constructor(details: RefusalDetails) {
+  constructor(details: EmailError) {
     super(details.message);
     this.details = details;
   }

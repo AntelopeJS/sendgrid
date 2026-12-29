@@ -43,7 +43,7 @@ export interface ResolvedConfig {
   concurrency: number;
 }
 
-let current: ResolvedConfig | undefined;
+let current: ResolvedConfig;
 
 /** Whether `fetch` can request `url`: it takes neither another scheme nor credentials. */
 export function isRequestable(url: string): boolean {
@@ -112,8 +112,5 @@ export function setConfig(config: EmailClientConfig): void {
 }
 
 export function getConfig(): ResolvedConfig {
-  if (!current) {
-    throw new Error("[sendgrid] The module is not configured");
-  }
   return current;
 }

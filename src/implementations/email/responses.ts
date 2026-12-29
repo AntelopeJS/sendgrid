@@ -1,8 +1,8 @@
-import type { EmailResponse } from "@antelopejs/interface-email";
+import type { EmailError, EmailResponse } from "@antelopejs/interface-email";
 
 import type { RefusedOutcome, SendOutcome } from "./client";
 import type { Personalization } from "./message";
-import { Refusal, type RefusalDetails } from "./refusal";
+import { Refusal } from "./refusal";
 
 export const PROVIDER_NAME = "sendgrid";
 
@@ -18,7 +18,7 @@ const STATUS_CODES = new Map([
 
 const HTTP_SERVER_ERROR_MIN = 500;
 
-export function createErrorResponse(details: RefusalDetails): EmailResponse {
+export function createErrorResponse(details: EmailError): EmailResponse {
   const { retryable = false, ...error } = details;
   return {
     success: false,
