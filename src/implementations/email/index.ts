@@ -1,6 +1,4 @@
 import type {
-  BatchEmailParams,
-  BatchEmailResponse,
   EmailParams,
   EmailResponse,
   ProviderCapabilities,
@@ -8,7 +6,6 @@ import type {
 } from "@antelopejs/interface-email";
 
 import { MAX_EMAIL_BYTES } from "./attachments";
-import { sendBatch } from "./batch";
 import { deliver } from "./deliver";
 import { type MailRequest, buildMailRequest } from "./message";
 import { MAX_RECIPIENTS } from "./recipients";
@@ -55,11 +52,7 @@ export function Send(params: EmailParams): Promise<EmailResponse> {
   return sendOne(() => buildMailRequest(params));
 }
 
-export function SendBatch(
-  params: BatchEmailParams,
-): Promise<BatchEmailResponse> {
-  return sendBatch(params);
-}
+export { sendBatch as SendBatch } from "./batch";
 
 export function SendTemplate(
   params: TemplateEmailParams,

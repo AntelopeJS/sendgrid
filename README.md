@@ -211,12 +211,7 @@ Use the Node.js version in `.nvmrc` and the pnpm version in the `packageManager`
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm prepack
-pnpm lint
-pnpm format:check
-pnpm knip
-pnpm typecheck
-pnpm test
+pnpm run checks
 ```
 
 Read the [contribution guidelines](CONTRIBUTING.md) before opening a pull request.

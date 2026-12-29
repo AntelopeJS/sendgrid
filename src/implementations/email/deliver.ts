@@ -1,16 +1,10 @@
-import {
-  MAX_EMAIL_BYTES,
-  type SendGridAttachment,
-  loadAttachments,
-} from "./attachments";
+import { MAX_EMAIL_BYTES, loadAttachments } from "./attachments";
 import { type SendOutcome, postMail } from "./client";
 import { getConfig } from "./config";
 import type { MailRequest } from "./message";
 import { Refusal } from "./refusal";
 
-export type LoadAttachments = (
-  attachments: NonNullable<MailRequest["attachments"]>,
-) => Promise<SendGridAttachment[]>;
+export type LoadAttachments = typeof loadAttachments;
 
 export async function deliver(
   { shared, personalizations, attachments }: MailRequest,

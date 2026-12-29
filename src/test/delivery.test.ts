@@ -21,9 +21,10 @@ describeOnStandIn("Send, when SendGrid limits, fails or stays silent", () => {
   it("waits out a rate limit that resets within the timeout, then sends once", async () => {
     standInOf(session).failNext({ kind: "rate-limit", resetInMs: 500 });
 
-    const result = await Send(EMAIL);
+    const [result, elapsed] = await timed(Send(EMAIL));
 
     assert.equal(result.success, true);
+    assert.ok(elapsed >= 990, `took ${elapsed} ms`);
     assert.equal(standInOf(session).requests.length, 2);
     assert.equal(standInOf(session).delivered.length, 1);
   });

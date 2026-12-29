@@ -22,8 +22,6 @@ import { ValidateMail } from "./validation";
 export const STAND_IN_API_KEY = "SG.stand-in";
 export const VERIFIED_DOMAIN = "example.com";
 
-const MAX_BYTES = 30 * 1024 * 1024;
-
 /**
  * What the stand-in does to a request instead of answering it as SendGrid's documentation says. `accept-then-drop`
  * takes the emails and loses the connection before the answer leaves; `hang` never answers; `refuse-first` finds one
@@ -127,14 +125,6 @@ export class StandIn {
         401,
         "The provided authorization grant is invalid, expired, or revoked",
       );
-      return;
-    }
-    if (!request.headers.accept) {
-      this.refuse(response, 406, "Missing Accept header");
-      return;
-    }
-    if (raw.byteLength >= MAX_BYTES) {
-      this.refuse(response, 413, "Payload Too Large");
       return;
     }
     const json = raw.toString("utf8");

@@ -22,12 +22,8 @@ function isBoolean(value: unknown): value is boolean {
   return typeof value === "boolean";
 }
 
-function isPlainObject(value: unknown): value is object {
+function isPlainObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isParsedObject(value: unknown): value is JsonObject {
-  return isPlainObject(value);
 }
 
 function optional<T>(guard: Guard<T>): Guard<T | undefined> {
@@ -73,7 +69,7 @@ const isPersonalization = objectWith<StandInPersonalization>({
   custom_args: optional(recordOf(isText)),
   send_at: optional(isNumber),
   substitutions: optional(recordOf(isText)),
-  dynamic_template_data: optional(isParsedObject),
+  dynamic_template_data: optional(isPlainObject),
 });
 
 const isAttachment = objectWith<StandInAttachment>({
